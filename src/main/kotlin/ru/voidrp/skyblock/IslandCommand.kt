@@ -218,24 +218,73 @@ class IslandCommand(
                     player.sendMessage(Component.text("Игрок $targetName не в сети.", NamedTextColor.RED))
                     return true
                 }
-                if (manager.getIsland(target.uniqueId) != null) {
-                    player.sendMessage(Component.text("У игрока $targetName уже есть остров.", NamedTextColor.RED))
+                if (island.isMember(target.uniqueId)) {
+                    player.sendMessage(Component.text("Игрок ${target.name} уже состоит на вашем острове.", NamedTextColor.RED))
                     return true
                 }
                 manager.invite(island, target)
                 player.sendMessage(Component.text("✦ Приглашение отправлено игроку ${target.name}.", NamedTextColor.GREEN))
+                val targetHasIsland = manager.getIsland(target.uniqueId) != null
                 target.sendMessage(
-                    Component.text("✦ ${player.name} приглашает вас на свой остров! Введите ", NamedTextColor.AQUA)
-                        .append(Component.text("/is accept", NamedTextColor.GREEN, TextDecoration.BOLD)),
+                    Component.text("✦ ${player.name} приглашает вас на свой остров! ", NamedTextColor.AQUA)
+                        .append(
+                            Component.text(if (targetHasIsland) "[Принять (удалит ваш остров)]" else "[Принять /is accept]", NamedTextColor.GREEN, TextDecoration.BOLD)
+                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand(if (targetHasIsland) "/is accept" else "/is accept")),
+                        ),
                 )
+                if (targetHasIsland) {
+                    target.sendMessage(Component.text("⚠ У вас уже есть остров — при подтверждении (/is accept confirm) он будет удалён.", NamedTextColor.YELLOW))
+                }
             }
             "accept" -> {
-                val joined = manager.acceptInvite(player)
+                val pending = manager.hasPendingInvite(player)
+                if (pending == null) {
+                    player.sendMessage(Component.text("Нет активных приглашений.", NamedTextColor.RED))
+                    return true
+                }
+                val confirm = args.getOrNull(1).equals("confirm", ignoreCase = true)
+                if (island != null && !confirm) {
+                    val warn = if (island.ownerUuid == player.uniqueId.toString()) {
+                        "⚠ Внимание! У вас уже есть свой остров. Если вы присоединитесь к ${pending.ownerName}, ваш текущий остров будет УДАЛЁН!"
+                    } else {
+                        "⚠ Вы состоите на острове ${island.ownerName}. При принятии вы покинете его и перейдёте к ${pending.ownerName}."
+                    }
+                    player.sendMessage(Component.text(warn, NamedTextColor.RED))
+                    player.sendMessage(
+                        Component.text("Нажмите, чтобы подтвердить: ", NamedTextColor.YELLOW)
+                            .append(
+                                Component.text("[✔ Подтвердить /is accept confirm]", NamedTextColor.GREEN, TextDecoration.BOLD)
+                                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/is accept confirm")),
+                            ),
+                    )
+                    return true
+                }
+                val joined = manager.acceptInvite(player, replaceExisting = confirm)
                 if (joined == null) {
-                    player.sendMessage(Component.text("Нет активных приглашений (или у вас уже есть остров).", NamedTextColor.RED))
+                    player.sendMessage(Component.text("Не удалось принять приглашение.", NamedTextColor.RED))
                 } else {
                     manager.teleportHome(player, joined)
                     player.sendMessage(Component.text("★ Вы присоединились к острову игрока ${joined.ownerName}!", NamedTextColor.GREEN))
+                }
+            }
+            "delete" -> {
+                if (island == null || island.ownerUuid != player.uniqueId.toString()) {
+                    player.sendMessage(Component.text("Удалить остров может только его владелец.", NamedTextColor.RED))
+                    return true
+                }
+                if (!args.getOrNull(1).equals("confirm", ignoreCase = true)) {
+                    player.sendMessage(
+                        Component.text("⚠ Вы уверены, что хотите удалить свой остров? ", NamedTextColor.RED)
+                            .append(
+                                Component.text("[Подтвердить /is delete confirm]", NamedTextColor.GOLD, TextDecoration.BOLD)
+                                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/is delete confirm")),
+                            ),
+                    )
+                    return true
+                }
+                if (manager.deleteIsland(player)) {
+                    player.teleport(manager.world.spawnLocation)
+                    player.sendMessage(Component.text("✦ Ваш остров удалён. Можно создать новый (/is) или принять приглашение.", NamedTextColor.YELLOW))
                 }
             }
             "kick" -> {
@@ -433,7 +482,7 @@ class IslandCommand(
             return emptyList()
         }
         if (args.size == 1) {
-            val subs = listOf("menu", "create", "home", "upgrade", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset")
+            val subs = listOf("menu", "create", "home", "upgrade", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
             return subs.filter { it.startsWith(args[0].lowercase()) }
         }
         if (args.size == 2 && (args[0].equals("create", true) || args[0].equals("reset", true))) {

@@ -207,15 +207,50 @@ class IslandManager(
         pendingInvites[target.uniqueId] = island.id to (System.currentTimeMillis() + 120_000L)
     }
 
-    fun acceptInvite(player: Player): Island? {
-        val entry = pendingInvites.remove(player.uniqueId) ?: return null
-        if (System.currentTimeMillis() > entry.second) return null
-        if (getIsland(player.uniqueId) != null) return null
-        val island = byId[entry.first] ?: return null
-        island.members[player.uniqueId.toString()] = player.name
-        byMember[player.uniqueId.toString()] = island
+    fun hasPendingInvite(player: Player): Island? {
+        val entry = pendingInvites[player.uniqueId] ?: return null
+        if (System.currentTimeMillis() > entry.second) {
+            pendingInvites.remove(player.uniqueId)
+            return null
+        }
+        return byId[entry.first]
+    }
+
+    fun deleteIsland(player: Player): Boolean {
+        val old = getIsland(player.uniqueId) ?: return false
+        if (old.ownerUuid != player.uniqueId.toString()) return false
+        store.islands.remove(old)
+        byId.remove(old.id)
+        byMember.remove(old.ownerUuid)
+        for (m in old.members.keys) byMember.remove(m)
         save()
-        return island
+        return true
+    }
+
+    fun acceptInvite(player: Player, replaceExisting: Boolean = false): Island? {
+        val entry = pendingInvites[player.uniqueId] ?: return null
+        if (System.currentTimeMillis() > entry.second) {
+            pendingInvites.remove(player.uniqueId)
+            return null
+        }
+        val targetIsland = byId[entry.first] ?: run {
+            pendingInvites.remove(player.uniqueId)
+            return null
+        }
+        val existing = getIsland(player.uniqueId)
+        if (existing != null) {
+            if (!replaceExisting) return null
+            if (existing.ownerUuid == player.uniqueId.toString()) {
+                deleteIsland(player)
+            } else {
+                leaveIsland(player)
+            }
+        }
+        pendingInvites.remove(player.uniqueId)
+        targetIsland.members[player.uniqueId.toString()] = player.name
+        byMember[player.uniqueId.toString()] = targetIsland
+        save()
+        return targetIsland
     }
 
     fun kickMember(island: Island, memberName: String): Boolean {
