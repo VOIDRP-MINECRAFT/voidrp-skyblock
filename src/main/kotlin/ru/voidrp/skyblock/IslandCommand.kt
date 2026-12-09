@@ -22,6 +22,9 @@ class IslandCommand(
     private val gui: IslandGui,
     private val shopGui: ShopGui,
     private val upgradeGui: UpgradeGui,
+    private val quests: QuestManager,
+    private val auction: AuctionManager,
+    private val skyDrop: SkyDropManager,
 ) : CommandExecutor, TabCompleter {
 
     private val pvpPos1 = ConcurrentHashMap<UUID, Triple<Int, Int, Int>>()
@@ -30,6 +33,17 @@ class IslandCommand(
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         val cmdName = command.name.lowercase()
+
+        // Admin /skydrop start works from console too
+        if (cmdName == "skydrop") {
+            if (!sender.hasPermission("voidrp.skyblock.admin")) {
+                sender.sendMessage(Component.text("Нет прав.", NamedTextColor.RED))
+                return true
+            }
+            skyDrop.spawnSkyDrop()
+            sender.sendMessage(Component.text("✦ Небесный сундук заспавнен на спавне!", NamedTextColor.GREEN))
+            return true
+        }
 
         // Admin /eco works from console too
         if (cmdName == "eco") {
@@ -76,6 +90,23 @@ class IslandCommand(
             }
             "shop" -> {
                 shopGui.openMain(player)
+                return true
+            }
+            "quests" -> {
+                quests.openGui(player)
+                return true
+            }
+            "ah" -> {
+                if (args.getOrNull(0).equals("sell", ignoreCase = true)) {
+                    val price = args.getOrNull(1)?.toLongOrNull()
+                    if (price == null) {
+                        player.sendMessage(Component.text("Использование: /ah sell <цена>", NamedTextColor.YELLOW))
+                    } else {
+                        auction.listHandItem(player, price)
+                    }
+                } else {
+                    auction.openGui(player)
+                }
                 return true
             }
             "sellall" -> {
@@ -129,6 +160,22 @@ class IslandCommand(
                 } else {
                     upgradeGui.open(player, island)
                 }
+            }
+            "quests", "quest" -> quests.openGui(player)
+            "name" -> {
+                if (island == null || island.ownerUuid != player.uniqueId.toString()) {
+                    player.sendMessage(Component.text("Переименовать остров может только владелец.", NamedTextColor.RED))
+                    return true
+                }
+                val newName = args.drop(1).joinToString(" ").trim().take(24)
+                if (newName.length < 2) {
+                    player.sendMessage(Component.text("Использование: /is name <название от 2 до 24 символов>", NamedTextColor.YELLOW))
+                    return true
+                }
+                island.customName = newName
+                manager.save()
+                VoidChunkGenerator.updateTopHologram(manager.world, manager.topIslands(5), plugin.config.getInt("island-y", 100))
+                player.sendMessage(Component.text("★ Новое название острова: $newName", NamedTextColor.GOLD))
             }
             "pvp" -> handlePvpCommand(player, island, args.getOrNull(1)?.lowercase())
             "create" -> {
@@ -192,9 +239,11 @@ class IslandCommand(
                     player.sendMessage(Component.text("Островов пока нет. Создай первый через /is!", NamedTextColor.GRAY))
                 } else {
                     top.forEachIndexed { idx, isl ->
+                        val teamTag = if (isl.members.isNotEmpty()) " (+${isl.members.size})" else ""
+                        val namePrefix = if (isl.customName.isNotBlank()) "${isl.customName} · " else ""
                         player.sendMessage(
                             Component.text("#${idx + 1} ", NamedTextColor.YELLOW)
-                                .append(Component.text(isl.ownerName, NamedTextColor.WHITE, TextDecoration.BOLD))
+                                .append(Component.text("$namePrefix${isl.ownerName}$teamTag", NamedTextColor.WHITE, TextDecoration.BOLD))
                                 .append(Component.text(" · Ур. ${isl.level}", NamedTextColor.AQUA))
                                 .append(Component.text(" (${isl.mode.displayName})", NamedTextColor.GRAY)),
                         )
@@ -482,7 +531,7 @@ class IslandCommand(
             return emptyList()
         }
         if (args.size == 1) {
-            val subs = listOf("menu", "create", "home", "upgrade", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
+            val subs = listOf("menu", "create", "home", "upgrade", "quests", "name", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
             return subs.filter { it.startsWith(args[0].lowercase()) }
         }
         if (args.size == 2 && (args[0].equals("create", true) || args[0].equals("reset", true))) {

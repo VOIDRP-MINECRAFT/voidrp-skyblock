@@ -64,6 +64,7 @@ data class Island(
     var phaseIndex: Int = 0,
     var level: Long = 1L,
     var publicVisit: Boolean = true,
+    var customName: String = "",
     val members: MutableMap<String, String> = mutableMapOf(),
     val upgrades: IslandUpgrades = IslandUpgrades(),
     var pvpZone: PvpZone? = null,

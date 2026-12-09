@@ -33,6 +33,7 @@ class IslandProtectionListener(
     private val economy: EconomyManager,
     private val gui: IslandGui,
     private val backendSync: BackendSyncService,
+    private val quests: QuestManager,
 ) : Listener {
     private val bossBars = ConcurrentHashMap<UUID, BossBar>()
     private val inPvpZone = ConcurrentHashMap.newKeySet<UUID>()
@@ -118,6 +119,7 @@ class IslandProtectionListener(
         if (e.entity is Player) return
         val killer = e.entity.killer ?: return
         backendSync.addMobKill(killer.uniqueId, killer.name)
+        quests.addProgress(killer, QuestType.KILL_MOBS, 1L)
     }
 
     @EventHandler
@@ -138,6 +140,10 @@ class IslandProtectionListener(
             return
         }
         backendSync.addBlockBroken(player.uniqueId, player.name)
+        quests.addProgress(player, QuestType.BREAK_BLOCKS, 1L)
+        if (island.isOneBlockCore(block.x, block.y, block.z) || block.type.name.endsWith("_ORE") || block.type == Material.ANCIENT_DEBRIS) {
+            quests.addProgress(player, QuestType.MINE_SPECIAL, 1L)
+        }
 
         // OneBlock core handling
         if (island.isOneBlockCore(block.x, block.y, block.z)) {
@@ -226,6 +232,7 @@ class IslandProtectionListener(
             return
         }
         backendSync.addBlockPlaced(e.player.uniqueId, e.player.name)
+        quests.addProgress(e.player, QuestType.PLACE_BLOCKS, 1L)
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

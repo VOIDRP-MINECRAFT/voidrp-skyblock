@@ -30,6 +30,36 @@ class VoidChunkGenerator : ChunkGenerator() {
 
     companion object {
         private const val HOLO_TAG = "voidrp_skyblock_holo"
+        private const val TOP_HOLO_TAG = "voidrp_skyblock_top_holo"
+
+        fun updateTopHologram(world: World, topIslands: List<Island>, y: Int = 100) {
+            val holoLoc = Location(world, -3.5, y + 3.2, -1.5)
+            val chunk = holoLoc.chunk
+            chunk.load()
+            val display = chunk.entities.firstOrNull { it.scoreboardTags.contains(TOP_HOLO_TAG) } as? TextDisplay
+                ?: (world.spawnEntity(holoLoc, EntityType.TEXT_DISPLAY) as TextDisplay).also { d ->
+                    d.addScoreboardTag(TOP_HOLO_TAG)
+                    d.billboard = Display.Billboard.CENTER
+                    d.isShadowed = true
+                    d.backgroundColor = Color.fromARGB(165, 10, 14, 24)
+                    d.lineWidth = 260
+                }
+            var comp: Component = Component.text("🏆 Топ-5 островов VoidRP\n", NamedTextColor.GOLD, TextDecoration.BOLD)
+            if (topIslands.isEmpty()) {
+                comp = comp.append(Component.text("Пока нет островов — стань первым!", NamedTextColor.GRAY))
+            } else {
+                topIslands.take(5).forEachIndexed { idx, isl ->
+                    val teamTag = if (isl.members.isNotEmpty()) " (+${isl.members.size})" else ""
+                    val title = if (isl.customName.isNotBlank()) "${isl.customName} · ${isl.ownerName}$teamTag" else "${isl.ownerName}$teamTag"
+                    comp = comp
+                        .append(Component.text("#${idx + 1} ", NamedTextColor.YELLOW))
+                        .append(Component.text(title, NamedTextColor.WHITE))
+                        .append(Component.text(" · Ур. ${isl.level}", NamedTextColor.AQUA))
+                    if (idx < minOf(4, topIslands.size - 1)) comp = comp.append(Component.text("\n"))
+                }
+            }
+            display.text(comp)
+        }
 
         /** Builds a compact obsidian-and-emerald hub platform at (0, y, 0) + utilities + TextDisplay hologram. */
         fun ensureSpawnPlatform(world: World, y: Int = 100) {

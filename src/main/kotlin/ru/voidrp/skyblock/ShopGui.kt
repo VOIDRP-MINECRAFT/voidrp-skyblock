@@ -29,7 +29,10 @@ data class ShopCategory(
     val items: List<ShopItem>,
 )
 
-class ShopGui(private val economy: EconomyManager) : Listener {
+class ShopGui(
+    private val economy: EconomyManager,
+    private val quests: QuestManager,
+) : Listener {
     companion object {
         private val MAIN_TITLE = Component.text("Магазин SkyBlock · VoidRP", NamedTextColor.GOLD, TextDecoration.BOLD)
         private const val CAT_PREFIX = "Магазин · "
@@ -206,6 +209,7 @@ class ShopGui(private val economy: EconomyManager) : Listener {
         }
         if (totalCoins > 0L) {
             economy.deposit(player.uniqueId, totalCoins)
+            quests.addProgress(player, QuestType.EARN_SHOP, totalCoins)
             player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.25f)
             player.sendMessage(
                 Component.text("✦ Продано $totalItems предм. на сумму ", NamedTextColor.GREEN)
@@ -291,6 +295,7 @@ class ShopGui(private val economy: EconomyManager) : Listener {
                 }
                 val earned = price * sold
                 economy.deposit(player.uniqueId, earned)
+                quests.addProgress(player, QuestType.EARN_SHOP, earned)
                 player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.2f)
                 player.sendActionBar(Component.text("Продано ${item.title} ×$sold за +${economy.format(earned)}", NamedTextColor.AQUA))
                 openCategory(player, cat)

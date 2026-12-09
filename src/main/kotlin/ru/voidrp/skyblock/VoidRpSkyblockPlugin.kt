@@ -13,6 +13,12 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         private set
     lateinit var backendSync: BackendSyncService
         private set
+    lateinit var questManager: QuestManager
+        private set
+    lateinit var auctionManager: AuctionManager
+        private set
+    lateinit var skyDropManager: SkyDropManager
+        private set
 
     override fun getDefaultWorldGenerator(worldName: String, id: String?): ChunkGenerator {
         return VoidChunkGenerator()
@@ -30,7 +36,8 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             .createWorld()
             ?: error("Could not create SkyBlock world '$worldName'")
 
-        VoidChunkGenerator.ensureSpawnPlatform(world, config.getInt("island-y", 100))
+        val islandY = config.getInt("island-y", 100)
+        VoidChunkGenerator.ensureSpawnPlatform(world, islandY)
 
         economyManager = EconomyManager(this)
         economyManager.load()
@@ -41,18 +48,32 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         islandManager = IslandManager(this, world)
         islandManager.load()
 
+        questManager = QuestManager(this, economyManager, islandManager)
+        questManager.load()
+
+        auctionManager = AuctionManager(this, economyManager)
+        auctionManager.load()
+
+        skyDropManager = SkyDropManager(this, islandManager, economyManager)
+        skyDropManager.startScheduler()
+
+        VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
+
         val gui = IslandGui(islandManager)
-        val shopGui = ShopGui(economyManager)
+        val shopGui = ShopGui(economyManager, questManager)
         val upgradeGui = UpgradeGui(islandManager, economyManager)
-        val listener = IslandProtectionListener(this, islandManager, economyManager, gui, backendSync)
-        val cmd = IslandCommand(this, islandManager, economyManager, gui, shopGui, upgradeGui)
+        val listener = IslandProtectionListener(this, islandManager, economyManager, gui, backendSync, questManager)
+        val cmd = IslandCommand(this, islandManager, economyManager, gui, shopGui, upgradeGui, questManager, auctionManager, skyDropManager)
 
         server.pluginManager.registerEvents(listener, this)
         server.pluginManager.registerEvents(gui, this)
         server.pluginManager.registerEvents(shopGui, this)
         server.pluginManager.registerEvents(upgradeGui, this)
+        server.pluginManager.registerEvents(questManager, this)
+        server.pluginManager.registerEvents(auctionManager, this)
+        server.pluginManager.registerEvents(skyDropManager, this)
 
-        for (cmdName in listOf("is", "spawn", "shop", "sellall", "bal", "pay", "eco")) {
+        for (cmdName in listOf("is", "spawn", "shop", "sellall", "bal", "pay", "eco", "quests", "ah", "skydrop")) {
             getCommand(cmdName)?.apply {
                 setExecutor(cmd)
                 tabCompleter = cmd
@@ -63,20 +84,25 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, Runnable {
             islandManager.save()
             economyManager.save()
+            questManager.save()
+            auctionManager.save()
         }, autosaveTicks, autosaveTicks)
 
-        // Sync playtime + stats + local balance to VoidRP backend every 60 seconds
+        // Sync playtime + stats + local balance to VoidRP backend & refresh spawn Top-5 holo every 60s
         Bukkit.getScheduler().runTaskTimer(this, Runnable {
             backendSync.tickOnlinePlaytimeMinute()
             backendSync.flushAsync()
+            VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
         }, 1200L, 1200L)
 
-        logger.info("VoidRpSkyblock 0.3.0 enabled on Paper 26.4+ (world=$worldName)")
+        logger.info("VoidRpSkyblock 0.4.0 enabled on Paper 26.4+ (world=$worldName)")
     }
 
     override fun onDisable() {
         if (::backendSync.isInitialized) backendSync.flushBlocking()
         if (::islandManager.isInitialized) islandManager.save()
         if (::economyManager.isInitialized) economyManager.save()
+        if (::questManager.isInitialized) questManager.save()
+        if (::auctionManager.isInitialized) auctionManager.save()
     }
 }

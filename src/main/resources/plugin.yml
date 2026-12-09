@@ -10,7 +10,7 @@ libraries:
 commands:
   is:
     description: Управление островом SkyBlock / OneBlock
-    usage: /is [menu|create|home|upgrade|pvp|sethome|level|top|invite|accept|kick|leave|visit|reset]
+    usage: /is [menu|create|home|upgrade|quests|name|pvp|sethome|level|top|invite|accept|kick|leave|visit|reset|delete]
     aliases: [island, ob, oneblock, sb, skyblock]
   spawn:
     description: Телепорт на спавн SkyBlock
@@ -33,6 +33,18 @@ commands:
     description: Управление балансом (админ)
     permission: voidrp.skyblock.admin
     usage: /eco <give|take|set> <ник> <сумма>
+  quests:
+    description: Ежедневные задания и вехи острова
+    usage: /quests
+    aliases: [q, quest]
+  ah:
+    description: Аукцион между игроками
+    usage: /ah [sell <цена>]
+    aliases: [auction]
+  skydrop:
+    description: Запустить ивент Небесный сундук (админ)
+    permission: voidrp.skyblock.admin
+    usage: /skydrop start
 permissions:
   voidrp.skyblock.admin:
     description: Админ-команды VoidRpSkyblock
