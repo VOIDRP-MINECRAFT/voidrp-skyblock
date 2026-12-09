@@ -7,6 +7,43 @@ enum class IslandMode(val displayName: String) {
     CLASSIC("Классический SkyBlock"),
 }
 
+data class PrestigeRankDef(
+    val rank: Int,
+    val badge: String,
+    val title: String,
+    val reqLevel: Long,
+    val reqBlocks: Long,
+    val cost: Long,
+    val perkDesc: String,
+)
+
+object PrestigeRanks {
+    val ALL: List<PrestigeRankDef> = listOf(
+        PrestigeRankDef(0, "", "Новичок", 0L, 0L, 0L, "Стартовый ранг острова"),
+        PrestigeRankDef(1, "✦ I", "Пионер", 10L, 500L, 5_000L, "Значок ранга + доступ к /is weather"),
+        PrestigeRankDef(2, "✦ II", "Строитель", 25L, 2_000L, 15_000L, "Доступ к /is time (вечный день/закат)"),
+        PrestigeRankDef(3, "✦ III", "Архитектор", 50L, 5_000L, 40_000L, "Доступ к /is biome (вишня, снег, лес)"),
+        PrestigeRankDef(4, "★ IV", "Магнат", 100L, 12_000L, 100_000L, "+10% к очкам уровня острова"),
+        PrestigeRankDef(5, "★ V", "Лорд Неба", 200L, 25_000L, 250_000L, "Редкие биомы (Грибной, Незер, Энд)"),
+        PrestigeRankDef(6, "❖ VI", "Титан", 350L, 50_000L, 500_000L, "+20% к очкам уровня острова"),
+        PrestigeRankDef(7, "❖ VII", "Хранитель Пустоты", 550L, 100_000L, 1_000_000L, "+30% к очкам уровня острова"),
+        PrestigeRankDef(8, "♛ VIII", "Владыка Эфира", 850L, 200_000L, 2_500_000L, "+45% к очкам уровня острова"),
+        PrestigeRankDef(9, "♛ IX", "Легенда VoidRP", 1_500L, 500_000L, 5_000_000L, "+60% к очкам уровня и золотой статус в топе"),
+    )
+
+    fun of(rank: Int): PrestigeRankDef = ALL[rank.coerceIn(0, ALL.lastIndex)]
+    fun next(rank: Int): PrestigeRankDef? = ALL.getOrNull(rank + 1)
+
+    fun levelMultiplier(rank: Int): Double = when (rank) {
+        4, 5 -> 1.10
+        6 -> 1.20
+        7 -> 1.30
+        8 -> 1.45
+        9 -> 1.60
+        else -> 1.0
+    }
+}
+
 data class PvpZone(
     var minX: Int,
     var minY: Int,
@@ -28,26 +65,33 @@ data class GuestPerms(
 )
 
 data class IslandUpgrades(
-    var borderLevel: Int = 1,   // 1..5 -> radius 64, 96, 128, 160, 192
-    var oreLevel: Int = 1,      // 1..5 -> ore / chest chance boost
-    var coopLevel: Int = 1,     // 1..5 -> max members 2, 4, 6, 8, 12
-    var growthLevel: Int = 1,   // 1..5 -> bonus crop growth chance
+    var borderLevel: Int = 1,     // 1..15 -> radius 64..384 (128x128..768x768)
+    var oreLevel: Int = 1,        // 1..20 -> ore / chest chance boost, 10+ unlocks ancient debris
+    var coopLevel: Int = 1,       // 1..10 -> max members 2..20
+    var growthLevel: Int = 1,     // 1..15 -> bonus crop growth chance
+    var auraLevel: Int? = 0,      // 0..10 -> island passive buffs, 10 unlocks /is fly
+    var tradeLevel: Int? = 0,     // 0..15 -> +3% per level to /shop & /sellall (up to +45%)
+    var magnetLevel: Int? = 0,    // 0..5 -> 1..4 auto-pickup drops, 5 auto-smelt ores
+    var auctionLevel: Int? = 0,   // 0..10 -> max /ah slots 5..15 + quest reward bonus
 ) {
-    fun radiusForBorder(): Int = when (borderLevel.coerceIn(1, 5)) {
-        1 -> 64
-        2 -> 96
-        3 -> 128
-        4 -> 160
-        else -> 192
+    fun safeAura(): Int = (auraLevel ?: 0).coerceIn(0, 10)
+    fun safeTrade(): Int = (tradeLevel ?: 0).coerceIn(0, 15)
+    fun safeMagnet(): Int = (magnetLevel ?: 0).coerceIn(0, 5)
+    fun safeAuction(): Int = (auctionLevel ?: 0).coerceIn(0, 10)
+
+    fun radiusForBorder(): Int {
+        val lvl = borderLevel.coerceIn(1, 15)
+        return (64 + (lvl - 1) * 24).coerceAtMost(384)
     }
 
-    fun maxMembers(): Int = when (coopLevel.coerceIn(1, 5)) {
-        1 -> 2
-        2 -> 4
-        3 -> 6
-        4 -> 8
-        else -> 12
+    fun maxMembers(): Int {
+        val lvl = coopLevel.coerceIn(1, 10)
+        return 2 + (lvl - 1) * 2
     }
+
+    fun tradeMultiplier(): Double = 1.0 + safeTrade() * 0.03
+    fun maxAuctionSlots(): Int = 5 + safeAuction()
+    fun questRewardMultiplier(): Double = 1.0 + safeAuction() * 0.05
 }
 
 data class Island(
@@ -75,8 +119,24 @@ data class Island(
     val upgrades: IslandUpgrades = IslandUpgrades(),
     var guestPerms: GuestPerms? = GuestPerms(),
     var pvpZone: PvpZone? = null,
+    var bankBalance: Long? = 0L,
+    var prestigeRank: Int? = 0,
+    var customBiome: String? = "",
+    var customTime: Long? = null,
+    var customWeather: String? = "",
+    var flyEnabled: Boolean? = false,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
+    fun safeBank(): Long = (bankBalance ?: 0L).coerceAtLeast(0L)
+    fun safePrestige(): Int = (prestigeRank ?: 0).coerceIn(0, PrestigeRanks.ALL.lastIndex)
+    fun safeFlyEnabled(): Boolean = flyEnabled == true
+
+    fun displayTitle(): String {
+        val base = customName?.takeIf { it.isNotBlank() } ?: "Остров $ownerName"
+        val badge = PrestigeRanks.of(safePrestige()).badge
+        return if (badge.isNotEmpty()) "$badge $base" else base
+    }
+
     fun isMember(uuid: UUID): Boolean {
         val key = uuid.toString()
         return ownerUuid == key || members.containsKey(key)

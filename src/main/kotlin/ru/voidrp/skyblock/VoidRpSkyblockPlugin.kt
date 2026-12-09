@@ -65,6 +65,7 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         skyDropManager.startScheduler()
 
         happyHour.startScheduler()
+        IslandAuraService(this, islandManager).start()
 
         VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
 
@@ -115,7 +116,7 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
         }, 1200L, 1200L)
 
-        logger.info("VoidRpSkyblock 0.6.0 enabled on Paper 26.4+ (world=$worldName)")
+        logger.info("VoidRpSkyblock 0.7.0 enabled on Paper 26.4+ (world=$worldName)")
     }
 
     override fun onDisable() {

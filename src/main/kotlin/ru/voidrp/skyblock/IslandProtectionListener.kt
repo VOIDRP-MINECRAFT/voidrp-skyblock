@@ -332,12 +332,15 @@ class IslandProtectionListener(
         val island = manager.getIslandAt(e.block.x, e.block.z) ?: return
         if (island.mode != IslandMode.CLASSIC) return
 
-        val upgradeBoost = (island.upgrades.oreLevel - 1) * 0.045
-        val bonus = (island.level.coerceAtMost(200L) / 200.0) * 0.14 + upgradeBoost
+        val oreBoost = if (plugin.happyHour.isOreBoostActive()) 0.10 else 0.0
+        val upgradeBoost = (island.upgrades.oreLevel - 1) * 0.025 + oreBoost
+        val bonus = (island.level.coerceAtMost(500L) / 500.0) * 0.14 + upgradeBoost
         val roll = Random.nextDouble()
         val ore: Material? = when {
-            roll < 0.004 + bonus * 0.05 -> Material.ANCIENT_DEBRIS
-            roll < 0.015 + bonus * 0.14 -> Material.DIAMOND_ORE
+            island.upgrades.oreLevel >= 15 && roll < 0.008 + bonus * 0.03 -> Material.DIAMOND_BLOCK
+            island.upgrades.oreLevel >= 10 && roll < 0.015 + bonus * 0.05 -> Material.ANCIENT_DEBRIS
+            roll < 0.004 + bonus * 0.04 -> Material.ANCIENT_DEBRIS
+            roll < 0.018 + bonus * 0.14 -> Material.DIAMOND_ORE
             roll < 0.032 + bonus * 0.22 -> Material.EMERALD_ORE
             roll < 0.060 + bonus * 0.30 -> Material.GOLD_ORE
             roll < 0.095 + bonus * 0.40 -> Material.REDSTONE_ORE
@@ -350,6 +353,42 @@ class IslandProtectionListener(
         if (ore != null) {
             e.newState.type = ore
             e.block.world.spawnParticle(Particle.END_ROD, e.block.location.add(0.5, 0.8, 0.5), 4, 0.2, 0.2, 0.2, 0.01)
+        }
+    }
+
+    /** Magnet (auto-pickup) & Auto-smelt (level 5) island upgrade. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onBlockDropItem(e: org.bukkit.event.block.BlockDropItemEvent) {
+        if (!isSkyblockWorld(e.block.location)) return
+        val island = manager.getIslandAt(e.block.x, e.block.z) ?: return
+        if (!island.isMember(e.player.uniqueId)) return
+        val magnet = island.upgrades.safeMagnet()
+        if (magnet <= 0) return
+        if (magnet < 4 && Random.nextDouble() >= magnet * 0.25) return
+
+        val autoSmelt = magnet >= 5
+        val iter = e.items.iterator()
+        while (iter.hasNext()) {
+            val itemEntity = iter.next()
+            var stack = itemEntity.itemStack
+            if (autoSmelt) {
+                val smelted = when (stack.type) {
+                    Material.RAW_IRON -> Material.IRON_INGOT
+                    Material.RAW_GOLD -> Material.GOLD_INGOT
+                    Material.RAW_COPPER -> Material.COPPER_INGOT
+                    Material.ANCIENT_DEBRIS -> Material.NETHERITE_SCRAP
+                    Material.COBBLESTONE -> Material.STONE
+                    Material.SAND -> Material.GLASS
+                    else -> null
+                }
+                if (smelted != null) stack = org.bukkit.inventory.ItemStack(smelted, stack.amount)
+            }
+            val leftover = e.player.inventory.addItem(stack)
+            if (leftover.isEmpty()) {
+                iter.remove()
+            } else {
+                itemEntity.itemStack = leftover.values.first()
+            }
         }
     }
 

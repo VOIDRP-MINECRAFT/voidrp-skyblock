@@ -188,6 +188,12 @@ class IslandCommand(
                 player.sendMessage(Component.text("★ Новое название острова: $newName", NamedTextColor.GOLD))
             }
             "pvp" -> handlePvpCommand(player, island, args.getOrNull(1)?.lowercase())
+            "bank" -> handleBankCommand(player, island, args)
+            "fly" -> handleFlyCommand(player, island)
+            "prestige", "rank" -> handlePrestigeCommand(player, island, args.getOrNull(1)?.lowercase())
+            "time" -> handleTimeCommand(player, island, args.getOrNull(1)?.lowercase())
+            "weather" -> handleWeatherCommand(player, island, args.getOrNull(1)?.lowercase())
+            "biome" -> handleBiomeCommand(player, island, args.getOrNull(1)?.lowercase())
             "create" -> {
                 if (island != null) {
                     player.sendMessage(Component.text("У вас уже есть остров! Используйте /is home.", NamedTextColor.YELLOW))
@@ -542,7 +548,7 @@ class IslandCommand(
             return emptyList()
         }
         if (args.size == 1) {
-            val subs = listOf("menu", "create", "home", "upgrade", "quests", "warps", "perms", "name", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
+            val subs = listOf("menu", "create", "home", "upgrade", "bank", "fly", "prestige", "biome", "time", "weather", "quests", "warps", "perms", "name", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
             return subs.filter { it.startsWith(args[0].lowercase()) }
         }
         if (args.size == 2 && (args[0].equals("create", true) || args[0].equals("reset", true))) {
@@ -551,9 +557,238 @@ class IslandCommand(
         if (args.size == 2 && args[0].equals("pvp", true)) {
             return listOf("pos1", "pos2", "toggle", "show", "clear").filter { it.startsWith(args[1].lowercase()) }
         }
+        if (args.size == 2 && args[0].equals("bank", true)) {
+            return listOf("deposit", "withdraw").filter { it.startsWith(args[1].lowercase()) }
+        }
+        if (args.size == 2 && (args[0].equals("prestige", true) || args[0].equals("rank", true))) {
+            return listOf("up").filter { it.startsWith(args[1].lowercase()) }
+        }
+        if (args.size == 2 && args[0].equals("time", true)) {
+            return listOf("day", "noon", "sunset", "night", "reset").filter { it.startsWith(args[1].lowercase()) }
+        }
+        if (args.size == 2 && args[0].equals("weather", true)) {
+            return listOf("clear", "rain", "reset").filter { it.startsWith(args[1].lowercase()) }
+        }
+        if (args.size == 2 && args[0].equals("biome", true)) {
+            return listOf("plains", "cherry", "snow", "forest", "mushroom", "nether", "end").filter { it.startsWith(args[1].lowercase()) }
+        }
         if (args.size == 2 && (args[0].equals("invite", true) || args[0].equals("visit", true))) {
             return Bukkit.getOnlinePlayers().map { it.name }.filter { it.startsWith(args[1], ignoreCase = true) }
         }
         return emptyList()
+    }
+
+    private fun handleBankCommand(player: Player, island: Island?, args: Array<out String>) {
+        if (island == null) {
+            player.sendMessage(Component.text("У вас ещё нет острова.", NamedTextColor.RED))
+            return
+        }
+        val action = args.getOrNull(1)?.lowercase()
+        val amount = args.getOrNull(2)?.toLongOrNull()
+        when (action) {
+            "deposit", "dep", "put" -> {
+                if (amount == null || amount <= 0L) {
+                    player.sendMessage(Component.text("Использование: /is bank deposit <сумма>", NamedTextColor.YELLOW))
+                    return
+                }
+                if (!economy.withdraw(player.uniqueId, amount)) {
+                    player.sendMessage(Component.text("Недостаточно монет в кошельке.", NamedTextColor.RED))
+                    return
+                }
+                island.bankBalance = island.safeBank() + amount
+                manager.save()
+                player.sendMessage(
+                    Component.text("✦ В банк острова внесено ${economy.format(amount)}. ", NamedTextColor.GREEN)
+                        .append(Component.text("Всего в банке: ${economy.format(island.safeBank())}", NamedTextColor.GOLD)),
+                )
+            }
+            "withdraw", "take" -> {
+                if (island.ownerUuid != player.uniqueId.toString()) {
+                    player.sendMessage(Component.text("Снимать из банка может только владелец острова.", NamedTextColor.RED))
+                    return
+                }
+                if (amount == null || amount <= 0L) {
+                    player.sendMessage(Component.text("Использование: /is bank withdraw <сумма>", NamedTextColor.YELLOW))
+                    return
+                }
+                if (island.safeBank() < amount) {
+                    player.sendMessage(Component.text("В банке острова недостаточно монет.", NamedTextColor.RED))
+                    return
+                }
+                island.bankBalance = island.safeBank() - amount
+                economy.deposit(player.uniqueId, amount)
+                manager.save()
+                player.sendMessage(
+                    Component.text("✦ Снято ${economy.format(amount)} из банка острова. ", NamedTextColor.GREEN)
+                        .append(Component.text("Остаток: ${economy.format(island.safeBank())}", NamedTextColor.GOLD)),
+                )
+            }
+            else -> {
+                player.sendMessage(
+                    Component.text("★ Банк острова: ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                        .append(Component.text(economy.format(island.safeBank()), NamedTextColor.YELLOW)),
+                )
+                player.sendMessage(Component.text("  /is bank deposit <сумма> · /is bank withdraw <сумма>", NamedTextColor.GRAY))
+            }
+        }
+    }
+
+    private fun handleFlyCommand(player: Player, island: Island?) {
+        if (island == null) {
+            player.sendMessage(Component.text("У вас ещё нет острова.", NamedTextColor.RED))
+            return
+        }
+        if (island.upgrades.safeAura() < 10) {
+            player.sendMessage(Component.text("Полёт на острове открывается на 10 уровне ветки «Аура острова» (/is upgrade).", NamedTextColor.YELLOW))
+            return
+        }
+        val next = !island.safeFlyEnabled()
+        island.flyEnabled = next
+        manager.save()
+        player.sendMessage(
+            Component.text(
+                if (next) "✦ Полёт на вашем острове ВКЛЮЧЁН! (работает в границах острова)"
+                else "✦ Полёт на вашем острове выключен.",
+                if (next) NamedTextColor.GREEN else NamedTextColor.YELLOW,
+            ),
+        )
+    }
+
+    private fun handlePrestigeCommand(player: Player, island: Island?, sub: String?) {
+        if (island == null) {
+            player.sendMessage(Component.text("У вас ещё нет острова.", NamedTextColor.RED))
+            return
+        }
+        val cur = PrestigeRanks.of(island.safePrestige())
+        val nxt = PrestigeRanks.next(island.safePrestige())
+        if (sub == "up") {
+            if (island.ownerUuid != player.uniqueId.toString()) {
+                player.sendMessage(Component.text("Повышать ранг может только владелец острова.", NamedTextColor.RED))
+                return
+            }
+            if (nxt == null) {
+                player.sendMessage(Component.text("✔ У вашего острова уже максимальный ранг — ${cur.title}!", NamedTextColor.GOLD))
+                return
+            }
+            if (island.level < nxt.reqLevel || island.blocksBroken < nxt.reqBlocks) {
+                player.sendMessage(
+                    Component.text("Требования для ранга «${nxt.title}»: уровень ${nxt.reqLevel} (сейчас ${island.level}), блоков ${nxt.reqBlocks} (сейчас ${island.blocksBroken}).", NamedTextColor.RED),
+                )
+                return
+            }
+            val bank = island.safeBank()
+            val wallet = economy.getBalance(player.uniqueId)
+            if (bank + wallet < nxt.cost) {
+                player.sendMessage(Component.text("Недостаточно монет! Нужно ${economy.format(nxt.cost)} (банк + кошелёк).", NamedTextColor.RED))
+                return
+            }
+            val fromBank = minOf(bank, nxt.cost)
+            val fromWallet = nxt.cost - fromBank
+            if (fromBank > 0L) island.bankBalance = bank - fromBank
+            if (fromWallet > 0L) economy.withdraw(player.uniqueId, fromWallet)
+
+            island.prestigeRank = nxt.rank
+            manager.save()
+            Bukkit.broadcast(
+                Component.text("♛ [Престиж] ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                    .append(Component.text("Остров ${island.displayTitle()} достиг ранга «${nxt.title}»!", NamedTextColor.YELLOW)),
+            )
+            plugin.eventFeed.publish(
+                type = "prestige",
+                title = "♛ Новый ранг престижа: ${nxt.title}",
+                text = "Остров ${island.displayTitle()} (владелец ${island.ownerName}) поднял ранг до ${nxt.badge} ${nxt.title}!",
+                colorHex = 0xF59E0B,
+            )
+            return
+        }
+
+        player.sendMessage(
+            Component.text("♛ Ранг острова: ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                .append(Component.text("${cur.badge} ${cur.title}".trim(), NamedTextColor.YELLOW))
+                .append(Component.text(" (${cur.perkDesc})", NamedTextColor.GRAY)),
+        )
+        if (nxt != null) {
+            player.sendMessage(
+                Component.text("  Следующий: ${nxt.badge} ${nxt.title} — ур.${nxt.reqLevel}, блоков ${nxt.reqBlocks}, цена ${economy.format(nxt.cost)}", NamedTextColor.AQUA),
+            )
+            player.sendMessage(Component.text("  Награда: ${nxt.perkDesc} · Повысить: /is prestige up", NamedTextColor.GREEN))
+        } else {
+            player.sendMessage(Component.text("  ✔ Максимальный ранг престижа достигнут!", NamedTextColor.GREEN))
+        }
+    }
+
+    private fun handleTimeCommand(player: Player, island: Island?, arg: String?) {
+        if (island == null || island.ownerUuid != player.uniqueId.toString()) {
+            player.sendMessage(Component.text("Менять время может только владелец острова.", NamedTextColor.RED))
+            return
+        }
+        if (island.safePrestige() < 2) {
+            player.sendMessage(Component.text("Команда /is time открывается со II ранга престижа (/is prestige).", NamedTextColor.YELLOW))
+            return
+        }
+        when (arg) {
+            "day" -> { island.customTime = 1000L; manager.save(); player.sendMessage(Component.text("✦ Время на острове: День.", NamedTextColor.GREEN)) }
+            "noon" -> { island.customTime = 6000L; manager.save(); player.sendMessage(Component.text("✦ Время на острове: Полдень.", NamedTextColor.GREEN)) }
+            "sunset" -> { island.customTime = 12500L; manager.save(); player.sendMessage(Component.text("✦ Время на острове: Закат.", NamedTextColor.GREEN)) }
+            "night" -> { island.customTime = 18000L; manager.save(); player.sendMessage(Component.text("✦ Время на острове: Ночь.", NamedTextColor.GREEN)) }
+            "reset" -> { island.customTime = null; manager.save(); player.sendMessage(Component.text("✦ Время на острове синхронизировано с сервером.", NamedTextColor.GREEN)) }
+            else -> player.sendMessage(Component.text("Использование: /is time <day|noon|sunset|night|reset>", NamedTextColor.YELLOW))
+        }
+    }
+
+    private fun handleWeatherCommand(player: Player, island: Island?, arg: String?) {
+        if (island == null || island.ownerUuid != player.uniqueId.toString()) {
+            player.sendMessage(Component.text("Менять погоду может только владелец острова.", NamedTextColor.RED))
+            return
+        }
+        if (island.safePrestige() < 1) {
+            player.sendMessage(Component.text("Команда /is weather открывается с I ранга престижа (/is prestige).", NamedTextColor.YELLOW))
+            return
+        }
+        when (arg) {
+            "clear" -> { island.customWeather = "clear"; manager.save(); player.sendMessage(Component.text("✦ Погода на острове: Ясно.", NamedTextColor.GREEN)) }
+            "rain" -> { island.customWeather = "rain"; manager.save(); player.sendMessage(Component.text("✦ Погода на острове: Дождь.", NamedTextColor.GREEN)) }
+            "reset" -> { island.customWeather = ""; manager.save(); player.sendMessage(Component.text("✦ Погода на острове синхронизирована с сервером.", NamedTextColor.GREEN)) }
+            else -> player.sendMessage(Component.text("Использование: /is weather <clear|rain|reset>", NamedTextColor.YELLOW))
+        }
+    }
+
+    private fun handleBiomeCommand(player: Player, island: Island?, arg: String?) {
+        if (island == null || island.ownerUuid != player.uniqueId.toString()) {
+            player.sendMessage(Component.text("Менять биом может только владелец острова.", NamedTextColor.RED))
+            return
+        }
+        val rank = island.safePrestige()
+        if (rank < 3) {
+            player.sendMessage(Component.text("Команда /is biome открывается с III ранга престижа (/is prestige).", NamedTextColor.YELLOW))
+            return
+        }
+        val (biome, reqRank) = when (arg) {
+            "plains" -> org.bukkit.block.Biome.PLAINS to 3
+            "cherry" -> org.bukkit.block.Biome.CHERRY_GROVE to 3
+            "snow" -> org.bukkit.block.Biome.SNOWY_PLAINS to 3
+            "forest" -> org.bukkit.block.Biome.FOREST to 3
+            "mushroom" -> org.bukkit.block.Biome.MUSHROOM_FIELDS to 5
+            "nether" -> org.bukkit.block.Biome.CRIMSON_FOREST to 5
+            "end" -> org.bukkit.block.Biome.THE_END to 5
+            else -> {
+                player.sendMessage(Component.text("Биомы: plains, cherry, snow, forest (III ранг) · mushroom, nether, end (V ранг)", NamedTextColor.YELLOW))
+                return
+            }
+        }
+        if (rank < reqRank) {
+            player.sendMessage(Component.text("Этот редкий биом открывается с V ранга престижа.", NamedTextColor.RED))
+            return
+        }
+        val r = island.radius.coerceAtMost(96)
+        val w = manager.world
+        for (x in (island.centerX - r)..(island.centerX + r) step 4) {
+            for (z in (island.centerZ - r)..(island.centerZ + r) step 4) {
+                w.setBiome(x, island.centerY, z, biome)
+            }
+        }
+        island.customBiome = arg
+        manager.save()
+        player.sendMessage(Component.text("✦ Биом острова изменён на $arg! Перезайдите в чанк для обновления цветов.", NamedTextColor.GREEN))
     }
 }

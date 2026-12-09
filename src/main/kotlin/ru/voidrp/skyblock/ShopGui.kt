@@ -210,16 +210,22 @@ class ShopGui(
         }
         if (totalCoins > 0L) {
             val boosted = plugin.happyHour.isSellBoostActive()
-            val finalCoins = if (boosted) totalCoins * 2L else totalCoins
+            val tradeMult = plugin.islandManager.getIsland(player.uniqueId)?.upgrades?.tradeMultiplier() ?: 1.0
+            val withTrade = kotlin.math.round(totalCoins * tradeMult).toLong()
+            val finalCoins = if (boosted) withTrade * 2L else withTrade
             economy.deposit(player.uniqueId, finalCoins)
             quests.addProgress(player, QuestType.EARN_SHOP, finalCoins)
             player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.25f)
-            val msg = Component.text("✦ Продано $totalItems предм. на сумму ", NamedTextColor.GREEN)
+            var msg = Component.text("✦ Продано $totalItems предм. на сумму ", NamedTextColor.GREEN)
                 .append(Component.text(economy.format(finalCoins), NamedTextColor.GOLD, TextDecoration.BOLD))
-            player.sendMessage(
-                if (boosted) msg.append(Component.text(" (x2 Счастливый час!)", NamedTextColor.YELLOW))
-                else msg
-            )
+            if (tradeMult > 1.0) {
+                val pct = kotlin.math.round((tradeMult - 1.0) * 100.0).toInt()
+                msg = msg.append(Component.text(" (+$pct% гильдия)", NamedTextColor.AQUA))
+            }
+            if (boosted) {
+                msg = msg.append(Component.text(" (x2 Счастливый час!)", NamedTextColor.YELLOW))
+            }
+            player.sendMessage(msg)
             return totalItems to finalCoins
         } else {
             player.sendMessage(Component.text("В инвентаре нет ресурсов для продажи.", NamedTextColor.YELLOW))
