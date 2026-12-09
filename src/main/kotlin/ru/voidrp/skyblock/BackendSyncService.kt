@@ -110,6 +110,50 @@ class BackendSyncService(
         sendPayload(snapshot)
     }
 
+    /** Atomically writes live SkyBlock Islands Top + Auction snapshot for the public website (/skyblock). */
+    fun writeLiveSnapshot(islandManager: IslandManager, auctionManager: AuctionManager) {
+        val outPath = plugin.config.getString("web-snapshot-path") ?: "/var/www/void-rp/site/data/skyblock-live.json"
+        if (outPath.isBlank()) return
+        runCatching {
+            val top = islandManager.topIslands(50).mapIndexed { idx, isl ->
+                val (_, phase) = OneBlockPhases.phaseFor(isl.blocksBroken)
+                mapOf(
+                    "rank" to (idx + 1),
+                    "id" to isl.id,
+                    "name" to (isl.customName.orEmpty().ifBlank { "Остров ${isl.ownerName}" }),
+                    "owner" to isl.ownerName,
+                    "members_count" to (isl.members.size + 1),
+                    "members" to isl.members.values.toList(),
+                    "mode" to isl.mode.name.lowercase(),
+                    "mode_label" to isl.mode.displayName,
+                    "level" to isl.level,
+                    "blocks_broken" to isl.blocksBroken,
+                    "phase" to if (isl.mode == IslandMode.ONEBLOCK) phase.title else null,
+                    "public_visit" to isl.publicVisit,
+                    "pvp_enabled" to (isl.pvpZone?.enabled == true),
+                )
+            }
+            val payload = mapOf(
+                "updated_at" to System.currentTimeMillis(),
+                "online_players" to Bukkit.getOnlinePlayers().size,
+                "islands" to top,
+                "auction" to auctionManager.snapshotForWeb(50),
+            )
+            val target = File(outPath)
+            target.parentFile?.mkdirs()
+            val tmp = File("${outPath}.tmp")
+            tmp.writeText(gson.toJson(payload), Charsets.UTF_8)
+            java.nio.file.Files.move(
+                tmp.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        }.onFailure {
+            plugin.logger.warning("Failed to write web snapshot: ${it.message}")
+        }
+    }
+
     private fun drainPayload(): String? {
         if (pending.isEmpty()) return null
         val rows = mutableListOf<Map<String, Any>>()

@@ -244,6 +244,14 @@ class IslandProtectionListener(
             return
         }
         if (!canModify(e.player, block.location)) {
+            val isl = manager.getIslandAt(block.x, block.z)
+            val gp = isl?.guestPerms
+            val matName = block.type.name
+            val isDoorOrBtn = matName.endsWith("_DOOR") || matName.endsWith("_TRAPDOOR") || matName.endsWith("_GATE") || matName.endsWith("_BUTTON") || block.type == Material.LEVER
+            val isContainer = block.state is org.bukkit.inventory.InventoryHolder
+            if (gp != null && ((isDoorOrBtn && gp.useDoorsButtons) || (isContainer && gp.openContainers))) {
+                return
+            }
             e.isCancelled = true
         }
     }
@@ -288,6 +296,8 @@ class IslandProtectionListener(
             return
         }
         if (!canModify(damager, e.entity.location)) {
+            val isl = manager.getIslandAt(e.entity.location.blockX, e.entity.location.blockZ)
+            if (isl?.guestPerms?.damageMobs == true) return
             e.isCancelled = true
         }
     }

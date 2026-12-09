@@ -21,6 +21,12 @@ data class PvpZone(
     }
 }
 
+data class GuestPerms(
+    var useDoorsButtons: Boolean = true,
+    var openContainers: Boolean = false,
+    var damageMobs: Boolean = false,
+)
+
 data class IslandUpgrades(
     var borderLevel: Int = 1,   // 1..5 -> radius 64, 96, 128, 160, 192
     var oreLevel: Int = 1,      // 1..5 -> ore / chest chance boost
@@ -64,9 +70,10 @@ data class Island(
     var phaseIndex: Int = 0,
     var level: Long = 1L,
     var publicVisit: Boolean = true,
-    var customName: String = "",
+    var customName: String? = "",
     val members: MutableMap<String, String> = mutableMapOf(),
     val upgrades: IslandUpgrades = IslandUpgrades(),
+    var guestPerms: GuestPerms? = GuestPerms(),
     var pvpZone: PvpZone? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {

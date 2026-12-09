@@ -62,13 +62,17 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         val gui = IslandGui(islandManager)
         val shopGui = ShopGui(economyManager, questManager)
         val upgradeGui = UpgradeGui(islandManager, economyManager)
+        val warpGui = WarpGui(islandManager)
+        val permsGui = PermsGui(islandManager)
         val listener = IslandProtectionListener(this, islandManager, economyManager, gui, backendSync, questManager)
-        val cmd = IslandCommand(this, islandManager, economyManager, gui, shopGui, upgradeGui, questManager, auctionManager, skyDropManager)
+        val cmd = IslandCommand(this, islandManager, economyManager, gui, shopGui, upgradeGui, questManager, auctionManager, skyDropManager, warpGui, permsGui)
 
         server.pluginManager.registerEvents(listener, this)
         server.pluginManager.registerEvents(gui, this)
         server.pluginManager.registerEvents(shopGui, this)
         server.pluginManager.registerEvents(upgradeGui, this)
+        server.pluginManager.registerEvents(warpGui, this)
+        server.pluginManager.registerEvents(permsGui, this)
         server.pluginManager.registerEvents(questManager, this)
         server.pluginManager.registerEvents(auctionManager, this)
         server.pluginManager.registerEvents(skyDropManager, this)
@@ -88,14 +92,16 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             auctionManager.save()
         }, autosaveTicks, autosaveTicks)
 
-        // Sync playtime + stats + local balance to VoidRP backend & refresh spawn Top-5 holo every 60s
+        // Initial web snapshot + refresh every 60s
+        backendSync.writeLiveSnapshot(islandManager, auctionManager)
         Bukkit.getScheduler().runTaskTimer(this, Runnable {
             backendSync.tickOnlinePlaytimeMinute()
             backendSync.flushAsync()
+            backendSync.writeLiveSnapshot(islandManager, auctionManager)
             VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
         }, 1200L, 1200L)
 
-        logger.info("VoidRpSkyblock 0.4.0 enabled on Paper 26.4+ (world=$worldName)")
+        logger.info("VoidRpSkyblock 0.5.0 enabled on Paper 26.4+ (world=$worldName)")
     }
 
     override fun onDisable() {

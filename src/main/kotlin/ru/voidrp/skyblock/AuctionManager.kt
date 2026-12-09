@@ -68,6 +68,24 @@ class AuctionManager(
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
+    fun snapshotForWeb(limit: Int = 50): List<Map<String, Any>> {
+        return listings.take(limit).mapNotNull { l ->
+            val stack = runCatching {
+                ItemStack.deserializeBytes(Base64.getDecoder().decode(l.itemBase64))
+            }.getOrNull() ?: return@mapNotNull null
+            val enchants = stack.enchantments.entries.map { "${it.key.key.key} ${it.value}" }
+            mapOf(
+                "id" to l.id,
+                "seller" to l.sellerName,
+                "price" to l.price,
+                "material" to stack.type.name.lowercase(),
+                "amount" to stack.amount,
+                "enchantments" to enchants,
+                "created_at" to l.createdAt,
+            )
+        }
+    }
+
     fun listHandItem(player: Player, price: Long) {
         if (price <= 0L || price > MAX_PRICE) {
             player.sendMessage(Component.text("Цена должна быть от 1 до $MAX_PRICE ⛃.", NamedTextColor.RED))

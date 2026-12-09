@@ -50,7 +50,8 @@ class VoidChunkGenerator : ChunkGenerator() {
             } else {
                 topIslands.take(5).forEachIndexed { idx, isl ->
                     val teamTag = if (isl.members.isNotEmpty()) " (+${isl.members.size})" else ""
-                    val title = if (isl.customName.isNotBlank()) "${isl.customName} · ${isl.ownerName}$teamTag" else "${isl.ownerName}$teamTag"
+                    val cname = isl.customName.orEmpty()
+                    val title = if (cname.isNotBlank()) "$cname · ${isl.ownerName}$teamTag" else "${isl.ownerName}$teamTag"
                     comp = comp
                         .append(Component.text("#${idx + 1} ", NamedTextColor.YELLOW))
                         .append(Component.text(title, NamedTextColor.WHITE))

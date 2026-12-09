@@ -25,6 +25,8 @@ class IslandCommand(
     private val quests: QuestManager,
     private val auction: AuctionManager,
     private val skyDrop: SkyDropManager,
+    private val warpGui: WarpGui,
+    private val permsGui: PermsGui,
 ) : CommandExecutor, TabCompleter {
 
     private val pvpPos1 = ConcurrentHashMap<UUID, Triple<Int, Int, Int>>()
@@ -162,6 +164,14 @@ class IslandCommand(
                 }
             }
             "quests", "quest" -> quests.openGui(player)
+            "warps", "warp" -> warpGui.open(player)
+            "perms", "perm" -> {
+                if (island == null || island.ownerUuid != player.uniqueId.toString()) {
+                    player.sendMessage(Component.text("Настраивать права гостей может только владелец острова.", NamedTextColor.RED))
+                } else {
+                    permsGui.open(player, island)
+                }
+            }
             "name" -> {
                 if (island == null || island.ownerUuid != player.uniqueId.toString()) {
                     player.sendMessage(Component.text("Переименовать остров может только владелец.", NamedTextColor.RED))
@@ -240,7 +250,8 @@ class IslandCommand(
                 } else {
                     top.forEachIndexed { idx, isl ->
                         val teamTag = if (isl.members.isNotEmpty()) " (+${isl.members.size})" else ""
-                        val namePrefix = if (isl.customName.isNotBlank()) "${isl.customName} · " else ""
+                        val cname = isl.customName.orEmpty()
+                        val namePrefix = if (cname.isNotBlank()) "$cname · " else ""
                         player.sendMessage(
                             Component.text("#${idx + 1} ", NamedTextColor.YELLOW)
                                 .append(Component.text("$namePrefix${isl.ownerName}$teamTag", NamedTextColor.WHITE, TextDecoration.BOLD))
@@ -531,7 +542,7 @@ class IslandCommand(
             return emptyList()
         }
         if (args.size == 1) {
-            val subs = listOf("menu", "create", "home", "upgrade", "quests", "name", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
+            val subs = listOf("menu", "create", "home", "upgrade", "quests", "warps", "perms", "name", "pvp", "sethome", "level", "top", "invite", "accept", "kick", "leave", "visit", "reset", "delete")
             return subs.filter { it.startsWith(args[0].lowercase()) }
         }
         if (args.size == 2 && (args[0].equals("create", true) || args[0].equals("reset", true))) {
