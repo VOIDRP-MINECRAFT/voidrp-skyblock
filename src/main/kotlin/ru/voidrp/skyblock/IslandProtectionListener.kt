@@ -169,6 +169,13 @@ class IslandProtectionListener(
                 )
                 player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.15f)
                 block.world.spawnParticle(Particle.TOTEM_OF_UNDYING, dropLoc, 30, 0.5, 0.6, 0.5, 0.15)
+                val isName = island.customName?.takeIf { it.isNotBlank() } ?: "Остров ${island.ownerName}"
+                plugin.eventFeed.publish(
+                    type = "phase",
+                    title = "★ Новая фаза OneBlock!",
+                    text = "Игрок ${player.name} ($isName) открыл фазу «${phase.title}» (${island.blocksBroken} блоков).",
+                    colorHex = 0xA855F7,
+                )
             }
 
             updateOneBlockBossBar(player, island, newPhaseIdx, phase)

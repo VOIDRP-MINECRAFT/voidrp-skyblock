@@ -30,6 +30,7 @@ data class ShopCategory(
 )
 
 class ShopGui(
+    private val plugin: VoidRpSkyblockPlugin,
     private val economy: EconomyManager,
     private val quests: QuestManager,
 ) : Listener {
@@ -208,13 +209,18 @@ class ShopGui(
             inv.setItem(slot, null)
         }
         if (totalCoins > 0L) {
-            economy.deposit(player.uniqueId, totalCoins)
-            quests.addProgress(player, QuestType.EARN_SHOP, totalCoins)
+            val boosted = plugin.happyHour.isSellBoostActive()
+            val finalCoins = if (boosted) totalCoins * 2L else totalCoins
+            economy.deposit(player.uniqueId, finalCoins)
+            quests.addProgress(player, QuestType.EARN_SHOP, finalCoins)
             player.playSound(player.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.25f)
+            val msg = Component.text("✦ Продано $totalItems предм. на сумму ", NamedTextColor.GREEN)
+                .append(Component.text(economy.format(finalCoins), NamedTextColor.GOLD, TextDecoration.BOLD))
             player.sendMessage(
-                Component.text("✦ Продано $totalItems предм. на сумму ", NamedTextColor.GREEN)
-                    .append(Component.text(economy.format(totalCoins), NamedTextColor.GOLD, TextDecoration.BOLD)),
+                if (boosted) msg.append(Component.text(" (x2 Счастливый час!)", NamedTextColor.YELLOW))
+                else msg
             )
+            return totalItems to finalCoins
         } else {
             player.sendMessage(Component.text("В инвентаре нет ресурсов для продажи.", NamedTextColor.YELLOW))
         }

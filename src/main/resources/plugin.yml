@@ -45,6 +45,10 @@ commands:
     description: Запустить ивент Небесный сундук (админ)
     permission: voidrp.skyblock.admin
     usage: /skydrop start
+  event:
+    description: Статус и управление Счастливым часом
+    usage: /event [start <sell|ore>|stop]
+    aliases: [happyhour, hh]
 permissions:
   voidrp.skyblock.admin:
     description: Админ-команды VoidRpSkyblock

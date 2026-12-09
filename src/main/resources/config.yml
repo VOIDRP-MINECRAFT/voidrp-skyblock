@@ -6,3 +6,13 @@ max-radius: 192
 island-y: 100
 void-rescue: true
 autosave-seconds: 120
+
+events:
+  enabled: true
+  interval-minutes: 120
+  duration-minutes: 20
+
+feed:
+  discord-webhook-url: ""
+  telegram-bot-token: ""
+  telegram-chat-id: ""

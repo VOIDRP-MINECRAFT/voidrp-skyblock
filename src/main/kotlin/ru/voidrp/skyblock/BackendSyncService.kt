@@ -133,9 +133,19 @@ class BackendSyncService(
                     "pvp_enabled" to (isl.pvpZone?.enabled == true),
                 )
             }
+            val activeEv = plugin.happyHour.activeType?.let {
+                mapOf(
+                    "id" to it.id,
+                    "title" to it.title,
+                    "description" to it.description,
+                    "remaining_seconds" to plugin.happyHour.remainingSeconds(),
+                )
+            }
             val payload = mapOf(
                 "updated_at" to System.currentTimeMillis(),
                 "online_players" to Bukkit.getOnlinePlayers().size,
+                "active_event" to activeEv,
+                "recent_events" to plugin.eventFeed.recentEvents(),
                 "islands" to top,
                 "auction" to auctionManager.snapshotForWeb(50),
             )

@@ -19,6 +19,10 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         private set
     lateinit var skyDropManager: SkyDropManager
         private set
+    lateinit var eventFeed: EventFeedService
+        private set
+    lateinit var happyHour: HappyHourManager
+        private set
 
     override fun getDefaultWorldGenerator(worldName: String, id: String?): ChunkGenerator {
         return VoidChunkGenerator()
@@ -42,6 +46,9 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         economyManager = EconomyManager(this)
         economyManager.load()
 
+        eventFeed = EventFeedService(this)
+        happyHour = HappyHourManager(this)
+
         backendSync = BackendSyncService(this, economyManager)
         backendSync.loadConfig()
 
@@ -57,10 +64,12 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         skyDropManager = SkyDropManager(this, islandManager, economyManager)
         skyDropManager.startScheduler()
 
+        happyHour.startScheduler()
+
         VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
 
         val gui = IslandGui(islandManager)
-        val shopGui = ShopGui(economyManager, questManager)
+        val shopGui = ShopGui(this, economyManager, questManager)
         val upgradeGui = UpgradeGui(islandManager, economyManager)
         val warpGui = WarpGui(islandManager)
         val permsGui = PermsGui(islandManager)
@@ -76,12 +85,17 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(questManager, this)
         server.pluginManager.registerEvents(auctionManager, this)
         server.pluginManager.registerEvents(skyDropManager, this)
+        server.pluginManager.registerEvents(happyHour, this)
 
         for (cmdName in listOf("is", "spawn", "shop", "sellall", "bal", "pay", "eco", "quests", "ah", "skydrop")) {
             getCommand(cmdName)?.apply {
                 setExecutor(cmd)
                 tabCompleter = cmd
             }
+        }
+        getCommand("event")?.apply {
+            setExecutor(happyHour)
+            tabCompleter = happyHour
         }
 
         val autosaveTicks = config.getLong("autosave-seconds", 120L).coerceAtLeast(30L) * 20L
@@ -101,10 +115,11 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
         }, 1200L, 1200L)
 
-        logger.info("VoidRpSkyblock 0.5.0 enabled on Paper 26.4+ (world=$worldName)")
+        logger.info("VoidRpSkyblock 0.6.0 enabled on Paper 26.4+ (world=$worldName)")
     }
 
     override fun onDisable() {
+        if (::happyHour.isInitialized) happyHour.shutdown()
         if (::backendSync.isInitialized) backendSync.flushBlocking()
         if (::islandManager.isInitialized) islandManager.save()
         if (::economyManager.isInitialized) economyManager.save()
