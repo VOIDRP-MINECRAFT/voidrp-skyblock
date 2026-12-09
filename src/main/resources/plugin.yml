@@ -1,0 +1,39 @@
+name: VoidRpSkyblock
+version: '${version}'
+main: ru.voidrp.skyblock.VoidRpSkyblockPlugin
+api-version: '1.21'
+load: POSTWORLD
+author: VoidRP
+description: Кастомный SkyBlock и OneBlock для VoidRP на Paper 26.4+.
+libraries:
+  - org.jetbrains.kotlin:kotlin-stdlib:2.4.20
+commands:
+  is:
+    description: Управление островом SkyBlock / OneBlock
+    usage: /is [menu|create|home|upgrade|pvp|sethome|level|top|invite|accept|kick|leave|visit|reset]
+    aliases: [island, ob, oneblock, sb, skyblock]
+  spawn:
+    description: Телепорт на спавн SkyBlock
+    usage: /spawn
+  shop:
+    description: Магазин SkyBlock
+    usage: /shop
+    aliases: [store, market]
+  sellall:
+    description: Продать все скупаемые ресурсы из инвентаря
+    usage: /sellall
+  bal:
+    description: Баланс локальной валюты SkyBlock
+    usage: /bal
+    aliases: [balance, money]
+  pay:
+    description: Перевести монеты другому игроку
+    usage: /pay <ник> <сумма>
+  eco:
+    description: Управление балансом (админ)
+    permission: voidrp.skyblock.admin
+    usage: /eco <give|take|set> <ник> <сумма>
+permissions:
+  voidrp.skyblock.admin:
+    description: Админ-команды VoidRpSkyblock
+    default: op

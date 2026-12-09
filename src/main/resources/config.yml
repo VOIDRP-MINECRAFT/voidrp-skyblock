@@ -1,0 +1,8 @@
+# VoidRP: SkyBlock & OneBlock
+world-name: skyblock_world
+island-spacing: 512
+default-radius: 64
+max-radius: 192
+island-y: 100
+void-rescue: true
+autosave-seconds: 120

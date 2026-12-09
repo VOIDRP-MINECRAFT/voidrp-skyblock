@@ -1,0 +1,365 @@
+package ru.voidrp.skyblock
+
+import net.kyori.adventure.bossbar.BossBar
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
+import org.bukkit.Bukkit
+import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.Particle
+import org.bukkit.Sound
+import org.bukkit.block.Chest
+import org.bukkit.entity.Player
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
+import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockFormEvent
+import org.bukkit.event.block.BlockPlaceEvent
+import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerMoveEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerRespawnEvent
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
+
+class IslandProtectionListener(
+    private val plugin: VoidRpSkyblockPlugin,
+    private val manager: IslandManager,
+    private val economy: EconomyManager,
+    private val gui: IslandGui,
+    private val backendSync: BackendSyncService,
+) : Listener {
+    private val bossBars = ConcurrentHashMap<UUID, BossBar>()
+    private val inPvpZone = ConcurrentHashMap.newKeySet<UUID>()
+
+    private fun isSkyblockWorld(loc: Location): Boolean = loc.world?.uid == manager.world.uid
+
+    private fun isSpawnHub(loc: Location): Boolean {
+        if (!isSkyblockWorld(loc)) return false
+        return kotlin.math.abs(loc.blockX) <= 24 && kotlin.math.abs(loc.blockZ) <= 24
+    }
+
+    private fun canModify(player: Player, loc: Location): Boolean {
+        if (!isSkyblockWorld(loc)) return true
+        if (player.hasPermission("voidrp.skyblock.admin")) return true
+        val island = manager.getIslandAt(loc.blockX, loc.blockZ) ?: return false
+        return island.isMember(player.uniqueId)
+    }
+
+    @EventHandler
+    fun onJoin(e: PlayerJoinEvent) {
+        val player = e.player
+        val island = manager.getIsland(player.uniqueId)
+        if (island != null) {
+            if (island.ownerUuid == player.uniqueId.toString()) {
+                island.ownerName = player.name
+            } else {
+                island.members[player.uniqueId.toString()] = player.name
+            }
+        }
+        // First-time or island-less players spawn cleanly on the SkyBlock hub and get the mode picker automatically
+        if (island == null) {
+            player.teleport(manager.world.spawnLocation)
+            Bukkit.getScheduler().runTaskLater(plugin, Runnable {
+                if (!player.isOnline) return@Runnable
+                if (manager.getIsland(player.uniqueId) != null) return@Runnable
+                player.showTitle(
+                    net.kyori.adventure.title.Title.title(
+                        Component.text("VoidRP: SkyBlock", NamedTextColor.GREEN, TextDecoration.BOLD),
+                        Component.text("Выбери режим: OneBlock или Классический SkyBlock", NamedTextColor.GRAY),
+                    ),
+                )
+                player.sendMessage(
+                    Component.text("★ Добро пожаловать на VoidRP: SkyBlock!\n", NamedTextColor.GOLD, TextDecoration.BOLD)
+                        .append(
+                            Component.text("[★ Создать остров] ", NamedTextColor.GREEN, TextDecoration.BOLD)
+                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/is")),
+                        )
+                        .append(
+                            Component.text("[⛃ Магазин] ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/shop")),
+                        )
+                        .append(
+                            Component.text("[🏆 Топ островов]", NamedTextColor.AQUA, TextDecoration.BOLD)
+                                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/is top")),
+                        ),
+                )
+                gui.openCreateMenu(player)
+            }, 25L)
+        } else if (!player.hasPlayedBefore() || player.world.uid != manager.world.uid) {
+            manager.teleportHome(player, island)
+        }
+    }
+
+    @EventHandler
+    fun onQuit(e: PlayerQuitEvent) {
+        bossBars.remove(e.player.uniqueId)?.let { e.player.hideBossBar(it) }
+        inPvpZone.remove(e.player.uniqueId)
+        backendSync.flushAsync()
+    }
+
+    @EventHandler
+    fun onDeath(e: org.bukkit.event.entity.PlayerDeathEvent) {
+        val victim = e.entity
+        backendSync.addDeath(victim.uniqueId, victim.name)
+        val killer = victim.killer
+        if (killer != null && killer.uniqueId != victim.uniqueId) {
+            backendSync.addPvpKill(killer.uniqueId, killer.name)
+        }
+    }
+
+    @EventHandler
+    fun onEntityDeath(e: org.bukkit.event.entity.EntityDeathEvent) {
+        if (e.entity is Player) return
+        val killer = e.entity.killer ?: return
+        backendSync.addMobKill(killer.uniqueId, killer.name)
+    }
+
+    @EventHandler
+    fun onRespawn(e: PlayerRespawnEvent) {
+        val island = manager.getIsland(e.player.uniqueId)
+        e.respawnLocation = if (island != null) manager.homeLocation(island) else manager.world.spawnLocation
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onBreak(e: BlockBreakEvent) {
+        val block = e.block
+        if (!isSkyblockWorld(block.location)) return
+        val player = e.player
+        val island = manager.getIslandAt(block.x, block.z)
+        if (island == null || (!island.isMember(player.uniqueId) && !player.hasPermission("voidrp.skyblock.admin"))) {
+            e.isCancelled = true
+            player.sendActionBar(Component.text("Вы не можете ломать блоки за пределами своего острова", NamedTextColor.RED))
+            return
+        }
+        backendSync.addBlockBroken(player.uniqueId, player.name)
+
+        // OneBlock core handling
+        if (island.isOneBlockCore(block.x, block.y, block.z)) {
+            val drops = block.getDrops(player.inventory.itemInMainHand, player)
+            e.isDropItems = false
+            val dropLoc = block.location.add(0.5, 1.15, 0.5)
+            for (item in drops) {
+                block.world.dropItem(dropLoc, item).velocity = org.bukkit.util.Vector(0.0, 0.14, 0.0)
+            }
+
+            island.blocksBroken += 1L
+            val (newPhaseIdx, phase) = OneBlockPhases.phaseFor(island.blocksBroken)
+            val leveledUp = newPhaseIdx > island.phaseIndex
+            if (leveledUp) {
+                island.phaseIndex = newPhaseIdx
+                val reward = 250L * newPhaseIdx
+                economy.deposit(player.uniqueId, reward)
+                player.sendMessage(
+                    Component.text("★ ", NamedTextColor.GOLD)
+                        .append(Component.text("Новая фаза OneBlock: ", NamedTextColor.YELLOW))
+                        .append(Component.text(phase.title, NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
+                        .append(Component.text(" (+${economy.format(reward)})", NamedTextColor.GREEN)),
+                )
+                player.playSound(player.location, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.15f)
+                block.world.spawnParticle(Particle.TOTEM_OF_UNDYING, dropLoc, 30, 0.5, 0.6, 0.5, 0.15)
+            }
+
+            updateOneBlockBossBar(player, island, newPhaseIdx, phase)
+
+            // Respawn next block on the very next tick so the player never falls through
+            val chestChanceBoost = 1.0 + (island.upgrades.oreLevel - 1) * 0.25
+            Bukkit.getScheduler().runTask(plugin, Runnable {
+                val roll = Random.nextDouble()
+                if (roll < phase.chestChance * chestChanceBoost) {
+                    block.type = Material.CHEST
+                    val chest = block.state as? Chest
+                    if (chest != null) {
+                        for (loot in phase.generateChestLoot()) {
+                            chest.blockInventory.addItem(loot)
+                        }
+                    }
+                    block.world.spawnParticle(Particle.HAPPY_VILLAGER, dropLoc, 16, 0.4, 0.4, 0.4, 0.05)
+                    player.playSound(dropLoc, Sound.BLOCK_CHEST_OPEN, 0.8f, 1.3f)
+                    player.sendActionBar(Component.text("✦ Сундук-сюрприз!", NamedTextColor.GOLD))
+                } else {
+                    block.type = phase.pickBlock()
+                    if (Random.nextDouble() < phase.mobChance && phase.mobs.isNotEmpty()) {
+                        val mobType = phase.mobs[Random.nextInt(phase.mobs.size)]
+                        block.world.spawnEntity(block.location.add(0.5, 1.2, 0.5), mobType)
+                    }
+                }
+            })
+        }
+    }
+
+    private fun updateOneBlockBossBar(player: Player, island: Island, phaseIdx: Int, phase: OneBlockPhase) {
+        val next = OneBlockPhases.nextPhase(phaseIdx)
+        val progress = if (next == null) {
+            1.0f
+        } else {
+            val span = (next.requiredBlocks - phase.requiredBlocks).coerceAtLeast(1L)
+            val done = (island.blocksBroken - phase.requiredBlocks).coerceIn(0L, span)
+            (done.toDouble() / span.toDouble()).toFloat()
+        }
+        val titleText = if (next == null) {
+            "OneBlock · ${phase.title} · Блоков: ${island.blocksBroken}"
+        } else {
+            "OneBlock · ${phase.title} (${island.blocksBroken}/${next.requiredBlocks})"
+        }
+
+        val bar = bossBars.computeIfAbsent(player.uniqueId) {
+            val b = BossBar.bossBar(Component.text(titleText, NamedTextColor.WHITE), progress, phase.barColor, BossBar.Overlay.NOTCHED_10)
+            player.showBossBar(b)
+            b
+        }
+        bar.name(Component.text(titleText, NamedTextColor.WHITE))
+        bar.color(phase.barColor)
+        bar.progress(progress.coerceIn(0f, 1f))
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onPlace(e: BlockPlaceEvent) {
+        if (!canModify(e.player, e.block.location)) {
+            e.isCancelled = true
+            e.player.sendActionBar(Component.text("Вы не можете строить здесь", NamedTextColor.RED))
+            return
+        }
+        backendSync.addBlockPlaced(e.player.uniqueId, e.player.name)
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onInteract(e: PlayerInteractEvent) {
+        val block = e.clickedBlock ?: return
+        if (!isSkyblockWorld(block.location)) return
+        // Allow public utility stations on spawn hub
+        if (isSpawnHub(block.location) && block.type in setOf(Material.CRAFTING_TABLE, Material.ENDER_CHEST, Material.ANVIL, Material.CHIPPED_ANVIL, Material.DAMAGED_ANVIL)) {
+            return
+        }
+        if (!canModify(e.player, block.location)) {
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    fun onSpawnMob(e: org.bukkit.event.entity.CreatureSpawnEvent) {
+        if (e.entity is org.bukkit.entity.Monster && isSpawnHub(e.location)) {
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    fun onSpawnDamage(e: org.bukkit.event.entity.EntityDamageEvent) {
+        val player = e.entity as? Player ?: return
+        if (isSpawnHub(player.location)) {
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    fun onSpawnHunger(e: org.bukkit.event.entity.FoodLevelChangeEvent) {
+        val player = e.entity as? Player ?: return
+        if (isSpawnHub(player.location) && e.foodLevel < player.foodLevel) {
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onDamage(e: EntityDamageByEntityEvent) {
+        val damager = e.damager as? Player ?: return
+        if (!isSkyblockWorld(e.entity.location)) return
+        if (e.entity is Player) {
+            val victim = e.entity as Player
+            val island = manager.getIslandAt(victim.location.blockX, victim.location.blockZ)
+            val zone = island?.pvpZone
+            val allowed = zone != null && zone.enabled &&
+                zone.contains(victim.location.blockX, victim.location.blockY, victim.location.blockZ) &&
+                zone.contains(damager.location.blockX, damager.location.blockY, damager.location.blockZ)
+            if (!allowed) {
+                e.isCancelled = true
+            }
+            return
+        }
+        if (!canModify(damager, e.entity.location)) {
+            e.isCancelled = true
+        }
+    }
+
+    /** Bonus crop growth chance from /is upgrade (growthLevel). */
+    @EventHandler(ignoreCancelled = true)
+    fun onCropGrow(e: org.bukkit.event.block.BlockGrowEvent) {
+        if (!isSkyblockWorld(e.block.location)) return
+        val island = manager.getIslandAt(e.block.x, e.block.z) ?: return
+        val bonusLevel = island.upgrades.growthLevel - 1
+        if (bonusLevel <= 0) return
+        if (Random.nextDouble() >= bonusLevel * 0.20) return
+        val data = e.newState.blockData
+        if (data is org.bukkit.block.data.Ageable && data.age < data.maximumAge) {
+            data.age = minOf(data.maximumAge, data.age + 1)
+            e.newState.blockData = data
+        }
+    }
+
+    /** Upgradeable cobblestone ore generator for Classic SkyBlock (scales with island level + oreLevel upgrade). */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onBlockForm(e: BlockFormEvent) {
+        if (e.newState.type != Material.COBBLESTONE) return
+        if (!isSkyblockWorld(e.block.location)) return
+        val island = manager.getIslandAt(e.block.x, e.block.z) ?: return
+        if (island.mode != IslandMode.CLASSIC) return
+
+        val upgradeBoost = (island.upgrades.oreLevel - 1) * 0.045
+        val bonus = (island.level.coerceAtMost(200L) / 200.0) * 0.14 + upgradeBoost
+        val roll = Random.nextDouble()
+        val ore: Material? = when {
+            roll < 0.004 + bonus * 0.05 -> Material.ANCIENT_DEBRIS
+            roll < 0.015 + bonus * 0.14 -> Material.DIAMOND_ORE
+            roll < 0.032 + bonus * 0.22 -> Material.EMERALD_ORE
+            roll < 0.060 + bonus * 0.30 -> Material.GOLD_ORE
+            roll < 0.095 + bonus * 0.40 -> Material.REDSTONE_ORE
+            roll < 0.130 + bonus * 0.48 -> Material.LAPIS_ORE
+            roll < 0.210 + bonus * 0.65 -> Material.IRON_ORE
+            roll < 0.260 + bonus * 0.75 -> Material.COPPER_ORE
+            roll < 0.340 + bonus * 0.85 -> Material.COAL_ORE
+            else -> null
+        }
+        if (ore != null) {
+            e.newState.type = ore
+            e.block.world.spawnParticle(Particle.END_ROD, e.block.location.add(0.5, 0.8, 0.5), 4, 0.2, 0.2, 0.2, 0.01)
+        }
+    }
+
+    /** Void rescue + PvP zone enter/exit notifications. */
+    @EventHandler(ignoreCancelled = true)
+    fun onMove(e: PlayerMoveEvent) {
+        val to = e.to
+        if (!isSkyblockWorld(to)) return
+        val player = e.player
+
+        // PvP zone boundary notification
+        if (e.from.blockX != to.blockX || e.from.blockY != to.blockY || e.from.blockZ != to.blockZ) {
+            val isl = manager.getIslandAt(to.blockX, to.blockZ)
+            val zone = isl?.pvpZone
+            val inside = zone != null && zone.enabled && zone.contains(to.blockX, to.blockY, to.blockZ)
+            if (inside && inPvpZone.add(player.uniqueId)) {
+                player.sendActionBar(Component.text("⚔ Вы вошли в PvP-зону острова!", NamedTextColor.RED, TextDecoration.BOLD))
+                player.playSound(player.location, Sound.ITEM_TRIDENT_RETURN, 0.6f, 0.9f)
+            } else if (!inside && inPvpZone.remove(player.uniqueId)) {
+                player.sendActionBar(Component.text("✦ Вы вышли из PvP-зоны", NamedTextColor.GREEN))
+            }
+        }
+
+        if (!plugin.config.getBoolean("void-rescue", true)) return
+        if (to.y >= 10.0) return
+
+        val island = manager.getIsland(player.uniqueId)
+        if (island != null) {
+            manager.teleportHome(player, island)
+        } else {
+            player.fallDistance = 0f
+            player.teleport(manager.world.spawnLocation)
+        }
+        player.playSound(player.location, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f)
+        player.sendActionBar(Component.text("✦ Вы спасены из бездны", NamedTextColor.AQUA))
+    }
+}
