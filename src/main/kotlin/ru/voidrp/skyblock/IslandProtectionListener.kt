@@ -16,8 +16,11 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockFormEvent
+import org.bukkit.event.block.BlockPhysicsEvent
 import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntitySpawnEvent
+import org.bukkit.entity.FallingBlock
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
@@ -37,6 +40,51 @@ class IslandProtectionListener(
 ) : Listener {
     private val bossBars = ConcurrentHashMap<UUID, BossBar>()
     private val inPvpZone = ConcurrentHashMap.newKeySet<UUID>()
+
+    init {
+        // Self-heal OneBlock cores that became air (e.g. old falling sand/gravel bug).
+        Bukkit.getScheduler().runTaskTimer(plugin, Runnable {
+            val world = manager.world
+            for (player in Bukkit.getOnlinePlayers()) {
+                if (player.world.uid != world.uid) continue
+                val island = manager.getIsland(player.uniqueId) ?: continue
+                if (island.mode != IslandMode.ONEBLOCK) continue
+                if (!world.isChunkLoaded(island.centerX shr 4, island.centerZ shr 4)) continue
+                val core = world.getBlockAt(island.centerX, island.centerY, island.centerZ)
+                if (core.type.isAir) {
+                    val mat = OneBlockPhases.phaseFor(island.blocksBroken).second.pickBlock()
+                    core.setType(mat, false)
+                }
+            }
+        }, 60L, 60L)
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onCorePhysics(e: BlockPhysicsEvent) {
+        val b = e.block
+        if (!isSkyblockWorld(b.location)) return
+        if (!b.type.hasGravity()) return
+        val island = manager.getIslandAt(b.x, b.z) ?: return
+        if (island.isOneBlockCore(b.x, b.y, b.z)) {
+            // Keep sand/gravel/anvils suspended as the OneBlock core instead of falling away.
+            e.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onFallingBlockSpawn(e: EntitySpawnEvent) {
+        val fb = e.entity as? FallingBlock ?: return
+        val src = fb.sourceLoc ?: return
+        if (!isSkyblockWorld(src)) return
+        val island = manager.getIslandAt(src.blockX, src.blockZ) ?: return
+        if (!island.isOneBlockCore(src.blockX, src.blockY, src.blockZ)) return
+        val data = fb.blockData
+        e.isCancelled = true
+        Bukkit.getScheduler().runTask(plugin, Runnable {
+            val b = src.block
+            if (b.type.isAir) b.setBlockData(data, false)
+        })
+    }
 
     private fun isSkyblockWorld(loc: Location): Boolean = loc.world?.uid == manager.world.uid
 
@@ -185,7 +233,7 @@ class IslandProtectionListener(
             Bukkit.getScheduler().runTask(plugin, Runnable {
                 val roll = Random.nextDouble()
                 if (roll < phase.chestChance * chestChanceBoost) {
-                    block.type = Material.CHEST
+                    block.setType(Material.CHEST, false)
                     val chest = block.state as? Chest
                     if (chest != null) {
                         for (loot in phase.generateChestLoot()) {
@@ -196,7 +244,15 @@ class IslandProtectionListener(
                     player.playSound(dropLoc, Sound.BLOCK_CHEST_OPEN, 0.8f, 1.3f)
                     player.sendActionBar(Component.text("✦ Сундук-сюрприз!", NamedTextColor.GOLD))
                 } else {
-                    block.type = phase.pickBlock()
+                    val mat = phase.pickBlock()
+                    // physics=false keeps gravity blocks (sand/gravel) suspended at the core.
+                    block.setType(mat, false)
+                    if (mat.hasGravity()) {
+                        // Re-assert one more tick later in case another plugin triggers physics.
+                        Bukkit.getScheduler().runTask(plugin, Runnable {
+                            if (block.type.isAir) block.setType(mat, false)
+                        })
+                    }
                     if (Random.nextDouble() < phase.mobChance && phase.mobs.isNotEmpty()) {
                         val mobType = phase.mobs[Random.nextInt(phase.mobs.size)]
                         block.world.spawnEntity(block.location.add(0.5, 1.2, 0.5), mobType)
