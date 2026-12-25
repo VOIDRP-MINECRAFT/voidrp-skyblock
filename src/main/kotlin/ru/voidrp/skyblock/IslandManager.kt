@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 class IslandManager(
     private val plugin: VoidRpSkyblockPlugin,
     val world: World,
+    val netherWorld: World,
 ) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val dataFile = File(plugin.dataFolder, "islands.json")
@@ -191,6 +192,110 @@ class IslandManager(
 
     fun homeLocation(island: Island): Location {
         return Location(world, island.homeX, island.homeY, island.homeZ, island.homeYaw, island.homePitch)
+    }
+
+    fun netherHomeLocation(island: Island): Location {
+        return Location(netherWorld, island.centerX + 0.5, (island.centerY + 1).toDouble(), island.centerZ + 0.5, 90f, 0f)
+    }
+
+    /** Generates a SkyBlock-style Nether island on first visit at (centerX, centerY, centerZ) in skyblock_nether. */
+    fun ensureNetherIsland(island: Island): Boolean {
+        val cx = island.centerX
+        val cy = island.centerY
+        val cz = island.centerZ
+
+        if (netherWorld.getBlockAt(cx, cy - 3, cz).type == Material.BEDROCK) {
+            // Ensure standing blocks are safe even if players broke them
+            if (netherWorld.getBlockAt(cx, cy, cz).type.isAir) {
+                netherWorld.getBlockAt(cx, cy, cz).type = Material.NETHERRACK
+            }
+            return false
+        }
+
+        // Clear small volume first
+        for (dx in -5..5) {
+            for (dy in -4..7) {
+                for (dz in -5..5) {
+                    netherWorld.getBlockAt(cx + dx, cy + dy, cz + dz).type = Material.AIR
+                }
+            }
+        }
+
+        // Main rounded 7x7 Nether island crust + under-layers
+        for (dx in -3..3) {
+            for (dz in -3..3) {
+                val dist2 = dx * dx + dz * dz
+                if (dist2 > 13) continue
+                val topMat = when {
+                    dx == -2 && dz == -1 -> Material.SOUL_SAND
+                    dx == -2 && dz == 0 -> Material.SOUL_SAND
+                    dx == -2 && dz == 1 -> Material.SOUL_SOIL
+                    dx <= -1 && dz >= 1 -> Material.CRIMSON_NYLIUM
+                    dx <= -1 && dz <= -1 -> Material.WARPED_NYLIUM
+                    dx == 0 && dz == 0 -> Material.POLISHED_BLACKSTONE
+                    else -> Material.NETHERRACK
+                }
+                netherWorld.getBlockAt(cx + dx, cy, cz + dz).type = topMat
+
+                if (dist2 <= 9) {
+                    val midMat = when {
+                        dx == 1 && dz == -1 -> Material.NETHER_QUARTZ_ORE
+                        dx == -1 && dz == 1 -> Material.NETHER_QUARTZ_ORE
+                        dx == 1 && dz == 1 -> Material.NETHER_GOLD_ORE
+                        dx == -1 && dz == -1 -> Material.NETHER_GOLD_ORE
+                        dx == 0 && dz == -2 -> Material.GLOWSTONE
+                        else -> Material.NETHERRACK
+                    }
+                    netherWorld.getBlockAt(cx + dx, cy - 1, cz + dz).type = midMat
+                }
+                if (dist2 <= 4) {
+                    val lowMat = when {
+                        dx == 0 && dz == 1 -> Material.ANCIENT_DEBRIS
+                        dx == 1 && dz == 0 -> Material.MAGMA_BLOCK
+                        else -> Material.NETHERRACK
+                    }
+                    netherWorld.getBlockAt(cx + dx, cy - 2, cz + dz).type = lowMat
+                }
+            }
+        }
+        netherWorld.getBlockAt(cx, cy - 3, cz).type = Material.BEDROCK
+
+        // Nether wart & fungi accents
+        netherWorld.getBlockAt(cx - 2, cy + 1, cz - 1).type = Material.NETHER_WART
+        netherWorld.getBlockAt(cx - 2, cy + 1, cz).type = Material.NETHER_WART
+        netherWorld.getBlockAt(cx - 1, cy + 1, cz + 2).type = Material.CRIMSON_FUNGUS
+        netherWorld.getBlockAt(cx - 1, cy + 1, cz - 2).type = Material.WARPED_FUNGUS
+        netherWorld.getBlockAt(cx, cy + 1, cz - 2).type = Material.SOUL_LANTERN
+
+        // Starter Nether chest at (cx - 1, cy + 1, cz)
+        val chestBlock = netherWorld.getBlockAt(cx - 1, cy + 1, cz)
+        chestBlock.type = Material.CHEST
+        (chestBlock.state as? Chest)?.blockInventory?.addItem(
+            ItemStack(Material.FLINT_AND_STEEL, 1),
+            ItemStack(Material.SHROOMLIGHT, 2),
+            ItemStack(Material.QUARTZ, 4),
+            ItemStack(Material.NETHER_WART, 2),
+            ItemStack(Material.BLAZE_ROD, 1),
+            ItemStack(Material.GLOWSTONE_DUST, 4),
+        )
+
+        // Working return Nether Portal on east edge: x = cx + 3, z = cz - 1 .. cz + 2, y = cy + 1 .. cy + 5
+        val px = cx + 3
+        for (pz in (cz - 1)..(cz + 2)) {
+            netherWorld.getBlockAt(px, cy, pz).type = Material.OBSIDIAN
+            netherWorld.getBlockAt(px, cy + 5, pz).type = Material.OBSIDIAN
+        }
+        for (py in (cy + 1)..(cy + 4)) {
+            netherWorld.getBlockAt(px, py, cz - 1).type = Material.OBSIDIAN
+            netherWorld.getBlockAt(px, py, cz + 2).type = Material.OBSIDIAN
+        }
+        val portalData = org.bukkit.Bukkit.createBlockData(Material.NETHER_PORTAL) as org.bukkit.block.data.Orientable
+        portalData.axis = org.bukkit.Axis.Z
+        for (py in (cy + 1)..(cy + 4)) {
+            netherWorld.getBlockAt(px, py, cz).setBlockData(portalData, false)
+            netherWorld.getBlockAt(px, py, cz + 1).setBlockData(portalData, false)
+        }
+        return true
     }
 
     fun teleportHome(player: Player, island: Island) {

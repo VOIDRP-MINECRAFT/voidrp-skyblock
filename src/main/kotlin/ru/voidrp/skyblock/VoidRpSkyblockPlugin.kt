@@ -40,6 +40,14 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             .createWorld()
             ?: error("Could not create SkyBlock world '$worldName'")
 
+        val netherName = config.getString("nether-world-name", "skyblock_nether") ?: "skyblock_nether"
+        val netherWorld = Bukkit.getWorld(netherName) ?: WorldCreator(netherName)
+            .environment(World.Environment.NETHER)
+            .generator(VoidChunkGenerator())
+            .generateStructures(false)
+            .createWorld()
+            ?: error("Could not create SkyBlock Nether world '$netherName'")
+
         val islandY = config.getInt("island-y", 100)
         VoidChunkGenerator.ensureSpawnPlatform(world, islandY)
 
@@ -52,7 +60,7 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         backendSync = BackendSyncService(this, economyManager)
         backendSync.loadConfig()
 
-        islandManager = IslandManager(this, world)
+        islandManager = IslandManager(this, world, netherWorld)
         islandManager.load()
 
         questManager = QuestManager(this, economyManager, islandManager)
@@ -116,7 +124,7 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
         }, 1200L, 1200L)
 
-        logger.info("VoidRpSkyblock 0.7.0 enabled on Paper 26.4+ (world=$worldName)")
+        logger.info("VoidRpSkyblock 0.8.0 enabled on Paper 26.4+ (world=$worldName, nether=$netherName)")
     }
 
     override fun onDisable() {

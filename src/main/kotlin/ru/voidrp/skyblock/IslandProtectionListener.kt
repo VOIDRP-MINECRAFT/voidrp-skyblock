@@ -21,11 +21,14 @@ import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntitySpawnEvent
 import org.bukkit.entity.FallingBlock
+import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
+import org.bukkit.event.player.PlayerPortalEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerRespawnEvent
+import org.bukkit.event.player.PlayerTeleportEvent
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
@@ -40,6 +43,7 @@ class IslandProtectionListener(
 ) : Listener {
     private val bossBars = ConcurrentHashMap<UUID, BossBar>()
     private val inPvpZone = ConcurrentHashMap.newKeySet<UUID>()
+    private val portalCooldown = ConcurrentHashMap<UUID, Long>()
 
     init {
         // Self-heal OneBlock cores that became air (e.g. old falling sand/gravel bug).
@@ -88,13 +92,17 @@ class IslandProtectionListener(
 
     private fun isSkyblockWorld(loc: Location): Boolean = loc.world?.uid == manager.world.uid
 
+    private fun isNetherWorld(loc: Location): Boolean = loc.world?.uid == manager.netherWorld.uid
+
+    private fun isManagedWorld(loc: Location): Boolean = isSkyblockWorld(loc) || isNetherWorld(loc)
+
     private fun isSpawnHub(loc: Location): Boolean {
         if (!isSkyblockWorld(loc)) return false
         return kotlin.math.abs(loc.blockX) <= 24 && kotlin.math.abs(loc.blockZ) <= 24
     }
 
     private fun canModify(player: Player, loc: Location): Boolean {
-        if (!isSkyblockWorld(loc)) return true
+        if (!isManagedWorld(loc)) return true
         if (player.hasPermission("voidrp.skyblock.admin")) return true
         val island = manager.getIslandAt(loc.blockX, loc.blockZ) ?: return false
         return island.isMember(player.uniqueId)
@@ -140,9 +148,86 @@ class IslandProtectionListener(
                 )
                 gui.openCreateMenu(player)
             }, 25L)
-        } else if (!player.hasPlayedBefore() || player.world.uid != manager.world.uid) {
+        } else if (!player.hasPlayedBefore() || !isManagedWorld(player.location)) {
             manager.teleportHome(player, island)
         }
+    }
+
+    /** Custom SkyBlock Void Nether portal routing — never lets players escape to vanilla world/world_nether! */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onPortal(e: PlayerPortalEvent) {
+        val player = e.player
+        val from = e.from
+
+        if (e.cause == PlayerTeleportEvent.TeleportCause.END_PORTAL) {
+            e.isCancelled = true
+            player.sendActionBar(Component.text("✦ Портал в Энд на SkyBlock пока закрыт!", NamedTextColor.LIGHT_PURPLE))
+            return
+        }
+        if (e.cause != PlayerTeleportEvent.TeleportCause.NETHER_PORTAL) return
+
+        e.isCancelled = true
+        val now = System.currentTimeMillis()
+        val cd = portalCooldown[player.uniqueId] ?: 0L
+        if (now < cd) return
+        portalCooldown[player.uniqueId] = now + 2500L
+
+        if (isSkyblockWorld(from)) {
+            val island = manager.getIslandAt(from.blockX, from.blockZ) ?: manager.getIsland(player.uniqueId)
+            if (island == null) {
+                player.sendMessage(Component.text("Создай остров (/is), чтобы отправиться в Ад SkyBlock!", NamedTextColor.RED))
+                return
+            }
+            val created = manager.ensureNetherIsland(island)
+            val dest = manager.netherHomeLocation(island)
+            Bukkit.getScheduler().runTask(plugin, Runnable {
+                if (!player.isOnline) return@Runnable
+                player.fallDistance = 0f
+                player.teleport(dest)
+                player.playSound(dest, Sound.BLOCK_PORTAL_TRAVEL, 0.55f, 1.0f)
+                if (created) {
+                    player.sendMessage(
+                        Component.text("🔥 ", NamedTextColor.GOLD)
+                            .append(Component.text("Создан ваш личный Незер-остров SkyBlock! ", NamedTextColor.YELLOW, TextDecoration.BOLD))
+                            .append(Component.text("Загляни в сундук и возвращайся через обратный портал или /is home.", NamedTextColor.GRAY)),
+                    )
+                } else {
+                    player.sendActionBar(Component.text("🔥 Незер-остров SkyBlock · вернуться: портал или /is home", NamedTextColor.GOLD))
+                }
+            })
+        } else {
+            // Returning from skyblock_nether (or any vanilla world_nether) -> ALWAYS return to SkyBlock island!
+            val island = manager.getIslandAt(from.blockX, from.blockZ) ?: manager.getIsland(player.uniqueId)
+            Bukkit.getScheduler().runTask(plugin, Runnable {
+                if (!player.isOnline) return@Runnable
+                if (island != null) {
+                    manager.teleportHome(player, island)
+                } else {
+                    player.fallDistance = 0f
+                    player.teleport(manager.world.spawnLocation)
+                }
+                player.playSound(player.location, Sound.BLOCK_PORTAL_TRAVEL, 0.55f, 1.2f)
+                player.sendActionBar(Component.text("✦ Вы вернулись на свой остров SkyBlock!", NamedTextColor.GREEN))
+            })
+        }
+    }
+
+    /** Safety net: never allow non-admin players to stay in vanilla overworld / world_nether / world_the_end. */
+    @EventHandler
+    fun onWorldChange(e: PlayerChangedWorldEvent) {
+        val player = e.player
+        if (isManagedWorld(player.location)) return
+        if (player.hasPermission("voidrp.skyblock.admin")) return
+        val island = manager.getIsland(player.uniqueId)
+        Bukkit.getScheduler().runTask(plugin, Runnable {
+            if (!player.isOnline || isManagedWorld(player.location)) return@Runnable
+            if (island != null) {
+                manager.teleportHome(player, island)
+            } else {
+                player.teleport(manager.world.spawnLocation)
+            }
+            player.sendMessage(Component.text("✦ Вы возвращены в мир SkyBlock!", NamedTextColor.AQUA))
+        })
     }
 
     @EventHandler
@@ -179,7 +264,7 @@ class IslandProtectionListener(
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onBreak(e: BlockBreakEvent) {
         val block = e.block
-        if (!isSkyblockWorld(block.location)) return
+        if (!isManagedWorld(block.location)) return
         val player = e.player
         val island = manager.getIslandAt(block.x, block.z)
         if (island == null || (!island.isMember(player.uniqueId) && !player.hasPermission("voidrp.skyblock.admin"))) {
@@ -189,12 +274,12 @@ class IslandProtectionListener(
         }
         backendSync.addBlockBroken(player.uniqueId, player.name)
         quests.addProgress(player, QuestType.BREAK_BLOCKS, 1L)
-        if (island.isOneBlockCore(block.x, block.y, block.z) || block.type.name.endsWith("_ORE") || block.type == Material.ANCIENT_DEBRIS) {
+        if ((isSkyblockWorld(block.location) && island.isOneBlockCore(block.x, block.y, block.z)) || block.type.name.endsWith("_ORE") || block.type == Material.ANCIENT_DEBRIS) {
             quests.addProgress(player, QuestType.MINE_SPECIAL, 1L)
         }
 
-        // OneBlock core handling
-        if (island.isOneBlockCore(block.x, block.y, block.z)) {
+        // OneBlock core handling (main SkyBlock world only)
+        if (isSkyblockWorld(block.location) && island.isOneBlockCore(block.x, block.y, block.z)) {
             val drops = block.getDrops(player.inventory.itemInMainHand, player)
             e.isDropItems = false
             val dropLoc = block.location.add(0.5, 1.15, 0.5)
@@ -301,7 +386,7 @@ class IslandProtectionListener(
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onInteract(e: PlayerInteractEvent) {
         val block = e.clickedBlock ?: return
-        if (!isSkyblockWorld(block.location)) return
+        if (!isManagedWorld(block.location)) return
         // Allow public utility stations on spawn hub
         if (isSpawnHub(block.location) && block.type in setOf(Material.CRAFTING_TABLE, Material.ENDER_CHEST, Material.ANVIL, Material.CHIPPED_ANVIL, Material.DAMAGED_ANVIL)) {
             return
@@ -345,7 +430,7 @@ class IslandProtectionListener(
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     fun onDamage(e: EntityDamageByEntityEvent) {
         val damager = e.damager as? Player ?: return
-        if (!isSkyblockWorld(e.entity.location)) return
+        if (!isManagedWorld(e.entity.location)) return
         if (e.entity is Player) {
             val victim = e.entity as Player
             val island = manager.getIslandAt(victim.location.blockX, victim.location.blockZ)
@@ -448,15 +533,15 @@ class IslandProtectionListener(
         }
     }
 
-    /** Void rescue + PvP zone enter/exit notifications. */
+    /** Void rescue + PvP zone enter/exit notifications (works in both SkyBlock & SkyBlock Nether). */
     @EventHandler(ignoreCancelled = true)
     fun onMove(e: PlayerMoveEvent) {
         val to = e.to
-        if (!isSkyblockWorld(to)) return
+        if (!isManagedWorld(to)) return
         val player = e.player
 
-        // PvP zone boundary notification
-        if (e.from.blockX != to.blockX || e.from.blockY != to.blockY || e.from.blockZ != to.blockZ) {
+        // PvP zone boundary notification (main world)
+        if (isSkyblockWorld(to) && (e.from.blockX != to.blockX || e.from.blockY != to.blockY || e.from.blockZ != to.blockZ)) {
             val isl = manager.getIslandAt(to.blockX, to.blockZ)
             val zone = isl?.pvpZone
             val inside = zone != null && zone.enabled && zone.contains(to.blockX, to.blockY, to.blockZ)
