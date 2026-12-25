@@ -364,11 +364,11 @@ class SkyParkourManager(
             world.getBlockAt(x, baseY + 5, 7).type = if (x == 0) Material.SEA_LANTERN else Material.EMERALD_BLOCK
         }
         spawnHolo(
-            Location(world, 0.5, baseY + 3.2, 7.5),
+            Location(world, 0.5, baseY + 6.4, 7.5),
             Component.text("🏔 ONLY UP! 680 МЕТРОВ (2 ЯРУСА + МЕГА-ХАРД!) 🏔\n", NamedTextColor.GREEN, TextDecoration.BOLD)
                 .append(Component.text("Ярус I (101→315м): Лестницы, перила, батуты • 10 чекпоинтов\n", NamedTextColor.AQUA))
                 .append(Component.text("Ярус II (315→680м): МЕГА-ХАРД Стратосфера (нео, хедхиттеры, стержни)!\n", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
-                .append(Component.text("Главный приз: +500,000 ⛃ + 5 Алм. блоков + Незерит + 2 Тотема!", NamedTextColor.GOLD, TextDecoration.BOLD)),
+                .append(Component.text("Приз: +500,000 ⛃ + 5 Алм. блоков + Незерит + 2 Тотема!", NamedTextColor.GOLD, TextDecoration.BOLD)),
         )
 
         // 2. Tower 2 Stratosphere Landing Platform at (0, -50, -150) + Bridge to 1st Stratosphere jump
@@ -608,6 +608,7 @@ class SkyParkourManager(
         td.text(text)
         td.billboard = Display.Billboard.CENTER
         td.isShadowed = true
+        td.lineWidth = 340
         td.backgroundColor = Color.fromARGB(165, 10, 14, 24)
         td.transformation = Transformation(Vector3f(0f, 0f, 0f), AxisAngle4f(), Vector3f(1.1f, 1.1f, 1.1f), AxisAngle4f())
     }
