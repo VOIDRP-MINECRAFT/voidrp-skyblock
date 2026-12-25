@@ -98,7 +98,7 @@ class IslandProtectionListener(
 
     private fun isSpawnHub(loc: Location): Boolean {
         if (!isSkyblockWorld(loc)) return false
-        return kotlin.math.abs(loc.blockX) <= 72 && kotlin.math.abs(loc.blockZ) <= 72
+        return kotlin.math.abs(loc.blockX) <= 72 && loc.blockZ in -222..72
     }
 
     private fun canModify(player: Player, loc: Location): Boolean {
@@ -562,6 +562,14 @@ class IslandProtectionListener(
         }
 
         if (!plugin.config.getBoolean("void-rescue", true)) return
+        // Inside Stratosphere (Tower 2 starts at Y=-50), SkyParkourManager handles checkpoint/spawn fall rescue!
+        if (isSpawnHub(to) && to.blockZ <= -78) {
+            if (to.y < -58.0) {
+                player.fallDistance = 0f
+                player.teleport(manager.world.spawnLocation)
+            }
+            return
+        }
         if (to.y >= 10.0) return
 
         // If player fell inside the Spawn / Mega-Parkour zone, always rescue to /spawn instead of their island!
