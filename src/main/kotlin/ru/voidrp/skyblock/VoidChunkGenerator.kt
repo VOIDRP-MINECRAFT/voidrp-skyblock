@@ -19,10 +19,16 @@ import java.util.Random
 class VoidChunkGenerator : ChunkGenerator() {
     override fun shouldGenerateNoise(): Boolean = false
     override fun shouldGenerateSurface(): Boolean = false
+    override fun shouldGenerateBedrock(): Boolean = false
     override fun shouldGenerateCaves(): Boolean = false
     override fun shouldGenerateDecorations(): Boolean = false
     override fun shouldGenerateMobs(): Boolean = false
     override fun shouldGenerateStructures(): Boolean = false
+
+    override fun generateNoise(worldInfo: org.bukkit.generator.WorldInfo, random: Random, chunkX: Int, chunkZ: Int, chunkData: ChunkData) {}
+    override fun generateSurface(worldInfo: org.bukkit.generator.WorldInfo, random: Random, chunkX: Int, chunkZ: Int, chunkData: ChunkData) {}
+    override fun generateBedrock(worldInfo: org.bukkit.generator.WorldInfo, random: Random, chunkX: Int, chunkZ: Int, chunkData: ChunkData) {}
+    override fun generateCaves(worldInfo: org.bukkit.generator.WorldInfo, random: Random, chunkX: Int, chunkZ: Int, chunkData: ChunkData) {}
 
     override fun getFixedSpawnLocation(world: World, random: Random): Location {
         return Location(world, 0.5, 101.0, 0.5, 0f, 0f)
