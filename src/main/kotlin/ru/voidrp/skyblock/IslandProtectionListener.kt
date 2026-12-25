@@ -98,7 +98,7 @@ class IslandProtectionListener(
 
     private fun isSpawnHub(loc: Location): Boolean {
         if (!isSkyblockWorld(loc)) return false
-        return kotlin.math.abs(loc.blockX) <= 24 && kotlin.math.abs(loc.blockZ) <= 24
+        return kotlin.math.abs(loc.blockX) <= 72 && kotlin.math.abs(loc.blockZ) <= 72
     }
 
     private fun canModify(player: Player, loc: Location): Boolean {

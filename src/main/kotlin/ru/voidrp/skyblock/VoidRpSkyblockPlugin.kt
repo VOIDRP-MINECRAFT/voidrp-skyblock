@@ -23,6 +23,8 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         private set
     lateinit var happyHour: HappyHourManager
         private set
+    lateinit var parkourManager: SkyParkourManager
+        private set
 
     override fun getDefaultWorldGenerator(worldName: String, id: String?): ChunkGenerator {
         return VoidChunkGenerator()
@@ -83,6 +85,11 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         happyHour.startScheduler()
         IslandAuraService(this, islandManager).start()
 
+        parkourManager = SkyParkourManager(this, world, economyManager)
+        parkourManager.load()
+        parkourManager.buildCourse()
+        parkourManager.startLoop()
+
         VoidChunkGenerator.updateTopHologram(world, islandManager.topIslands(5), islandY)
 
         val gui = IslandGui(islandManager)
@@ -103,6 +110,7 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(auctionManager, this)
         server.pluginManager.registerEvents(skyDropManager, this)
         server.pluginManager.registerEvents(happyHour, this)
+        server.pluginManager.registerEvents(parkourManager, this)
 
         for (cmdName in listOf("is", "spawn", "shop", "sellall", "bal", "pay", "eco", "quests", "ah", "skydrop", "sethome", "home", "delhome", "homes")) {
             getCommand(cmdName)?.apply {
@@ -113,6 +121,10 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         getCommand("event")?.apply {
             setExecutor(happyHour)
             tabCompleter = happyHour
+        }
+        getCommand("parkour")?.apply {
+            setExecutor(parkourManager)
+            tabCompleter = parkourManager
         }
 
         val autosaveTicks = config.getLong("autosave-seconds", 120L).coerceAtLeast(30L) * 20L
@@ -142,5 +154,6 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         if (::economyManager.isInitialized) economyManager.save()
         if (::questManager.isInitialized) questManager.save()
         if (::auctionManager.isInitialized) auctionManager.save()
+        if (::parkourManager.isInitialized) parkourManager.save()
     }
 }

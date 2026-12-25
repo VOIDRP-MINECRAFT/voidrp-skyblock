@@ -61,6 +61,10 @@ commands:
   homes:
     description: Список ваших точек дома на острове
     usage: /homes
+  parkour:
+    description: Мега-Паркур на спавне SkyBlock (60 прыжков, 5 зон)
+    usage: /parkour [start|cp|leave|top]
+    aliases: [pk]
 permissions:
   voidrp.skyblock.admin:
     description: Админ-команды VoidRpSkyblock
