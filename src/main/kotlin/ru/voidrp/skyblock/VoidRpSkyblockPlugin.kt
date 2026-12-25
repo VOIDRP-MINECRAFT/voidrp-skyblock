@@ -40,9 +40,9 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             .createWorld()
             ?: error("Could not create SkyBlock world '$worldName'")
 
-        val netherName = config.getString("nether-world-name", "skyblock_void_nether") ?: "skyblock_void_nether"
-        // Unload legacy non-void skyblock_nether if it was created earlier
-        Bukkit.getWorld("skyblock_nether")?.let { old ->
+        val netherName = config.getString("nether-world-name", "skyblock_nether") ?: "skyblock_nether"
+        // Unload legacy non-void skyblock_void_nether if it was created earlier
+        Bukkit.getWorld("skyblock_void_nether")?.let { old ->
             for (p in old.players.toList()) {
                 p.fallDistance = 0f
                 p.teleport(world.spawnLocation)
@@ -51,8 +51,6 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         }
         val netherWorld = Bukkit.getWorld(netherName) ?: WorldCreator(netherName)
             .environment(World.Environment.NETHER)
-            .type(org.bukkit.WorldType.FLAT)
-            .generatorSettings("{\"biome\":\"minecraft:nether_wastes\",\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}],\"features\":false,\"lakes\":false}")
             .generator(VoidChunkGenerator())
             .generateStructures(false)
             .createWorld()
