@@ -647,18 +647,52 @@ class SkyParkourManager(
                     }
                 }
 
-                val run = activeRuns[p.uniqueId]
+                var run = activeRuns[p.uniqueId]
 
-                // 1. Auto-start trigger on Tower 1
-                if (run == null && !inStrat && by >= baseY + 1 && ((kotlin.math.abs(bx) <= 2 && bz in 6..10 && by <= baseY + 3) || (by >= baseY + 2 && (bx * bx + bz * bz) >= 64))) {
-                    activeRuns[p.uniqueId] = RunState(now, 0, 1, startLocation)
+                // 0. Portal at Top of Tower 1 (Y=314) -> ALWAYS works when stepping onto the Beacon (even after reload or OP test)!
+                if (!inStrat
+                    && kotlin.math.abs(bx - portalStep.x) <= 3
+                    && kotlin.math.abs(bz - portalStep.z) <= 3
+                    && kotlin.math.abs(by - (portalStep.y + 1)) <= 2
+                ) {
+                    val active = run ?: RunState(now, 10, 2, stratStartLocation).also { activeRuns[p.uniqueId] = it }
+                    if (active.checkpoint < 10) active.checkpoint = 10
+                    active.tower = 2
+                    active.lastCheckLoc = stratStartLocation
+                    p.fallDistance = 0f
+                    p.teleport(stratStartLocation)
+                    p.playSound(stratStartLocation, Sound.BLOCK_END_PORTAL_SPAWN, 0.9f, 1.1f)
+                    val s1Cd = stage1RewardCd[p.uniqueId] ?: 0L
+                    if (now >= s1Cd) {
+                        stage1RewardCd[p.uniqueId] = now + REWARD_COOLDOWN_MS
+                        economy.deposit(p.uniqueId, 50_000L)
+                        p.sendMessage(
+                            Component.text("🌌 [СТРАТОСФЕРА ОТКРЫТА!] ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+                                .append(Component.text("Вы преодолели потолок мира (315м)! Награда за Ярус I: ", NamedTextColor.WHITE))
+                                .append(Component.text("+50,000 ⛃", NamedTextColor.GREEN, TextDecoration.BOLD))
+                                .append(Component.text(". Впереди МЕГА-ХАРД до 680м!", NamedTextColor.RED, TextDecoration.BOLD)),
+                        )
+                        Bukkit.broadcast(
+                            Component.text("🌌 [ONLY UP!] ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
+                                .append(Component.text(p.name, NamedTextColor.YELLOW))
+                                .append(Component.text(" пробил потолок неба (315м) и вошёл в МЕГА-ХАРД Стратосферу!", NamedTextColor.WHITE)),
+                        )
+                    } else {
+                        p.sendMessage(Component.text("🌌 Вы вошли в МЕГА-ХАРД Стратосферу (315м → 680м)!", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
+                    }
+                    continue
+                }
+
+                // 1. Auto-start trigger on Tower 1 or Tower 2
+                if (run == null && ((!inStrat && by >= baseY + 1 && ((kotlin.math.abs(bx) <= 2 && bz in 6..10 && by <= baseY + 3) || (by >= baseY + 2 && (bx * bx + bz * bz) >= 64))) || (inStrat && by >= STRAT_START_Y + 1))) {
+                    run = RunState(now, if (inStrat) 10 else 0, if (inStrat) 2 else 1, if (inStrat) stratStartLocation else startLocation)
+                    activeRuns[p.uniqueId] = run
                     if (!p.isOp) {
                         p.isFlying = false
                         p.allowFlight = false
                     }
                     p.playSound(l, Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.4f)
-                    p.sendActionBar(Component.text("🏔 ONLY UP! СТАРТ — 680м (2 яруса + Мега-Хард)!", NamedTextColor.GREEN, TextDecoration.BOLD))
-                    continue
+                    p.sendActionBar(Component.text(if (inStrat) "🌌 СТРАТОСФЕРА [МЕГА-ХАРД] — к 680м!" else "🏔 ONLY UP! СТАРТ — 680м (2 яруса + Мега-Хард)!", NamedTextColor.GREEN, TextDecoration.BOLD))
                 }
 
                 // Fall off spawn/parkour without active run -> rescue to /spawn (NOT island!)
@@ -732,40 +766,8 @@ class SkyParkourManager(
                     }
                 }
 
-                // 5. Portal at Top of Tower 1 (Y=314) -> Seamless Warp into Mega-Hard Stratosphere Tower 2!
-                if (!inStrat && run.checkpoint >= 10
-                    && kotlin.math.abs(bx - portalStep.x) <= 3
-                    && kotlin.math.abs(bz - portalStep.z) <= 3
-                    && kotlin.math.abs(by - (portalStep.y + 1)) <= 2
-                ) {
-                    run.tower = 2
-                    run.lastCheckLoc = stratStartLocation
-                    p.fallDistance = 0f
-                    p.teleport(stratStartLocation)
-                    p.playSound(stratStartLocation, Sound.BLOCK_END_PORTAL_SPAWN, 0.9f, 1.1f)
-                    val s1Cd = stage1RewardCd[p.uniqueId] ?: 0L
-                    if (now >= s1Cd) {
-                        stage1RewardCd[p.uniqueId] = now + REWARD_COOLDOWN_MS
-                        economy.deposit(p.uniqueId, 50_000L)
-                        p.sendMessage(
-                            Component.text("🌌 [СТРАТОСФЕРА ОТКРЫТА!] ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
-                                .append(Component.text("Вы преодолели потолок мира (315м)! Награда за Ярус I: ", NamedTextColor.WHITE))
-                                .append(Component.text("+50,000 ⛃", NamedTextColor.GREEN, TextDecoration.BOLD))
-                                .append(Component.text(". Впереди МЕГА-ХАРД до 680м!", NamedTextColor.RED, TextDecoration.BOLD)),
-                        )
-                        Bukkit.broadcast(
-                            Component.text("🌌 [ONLY UP!] ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
-                                .append(Component.text(p.name, NamedTextColor.YELLOW))
-                                .append(Component.text(" пробил потолок неба (315м) и вошёл в МЕГА-ХАРД Стратосферу!", NamedTextColor.WHITE)),
-                        )
-                    } else {
-                        p.sendMessage(Component.text("🌌 Вы вошли в МЕГА-ХАРД Стратосферу (315м → 680м)!", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD))
-                    }
-                    continue
-                }
-
-                // 6. Grand Finish at Top of Stratosphere Tower 2 (680m!)
-                if (inStrat && run.checkpoint >= 15
+                // 5. Grand Finish at Top of Stratosphere Tower 2 (680m!)
+                if (inStrat && (run.checkpoint >= 11 || p.isOp)
                     && kotlin.math.abs(bx - finish.x) <= 4
                     && kotlin.math.abs(bz - finish.z) <= 4
                     && kotlin.math.abs(by - (finish.y + 1)) <= 2
