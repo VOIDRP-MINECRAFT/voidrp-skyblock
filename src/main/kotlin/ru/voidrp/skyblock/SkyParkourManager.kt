@@ -112,6 +112,7 @@ class SkyParkourManager(
     private val activeRuns = ConcurrentHashMap<UUID, RunState>()
     private val rewardCooldowns = ConcurrentHashMap<UUID, Long>()
     private val stage1RewardCd = ConcurrentHashMap<UUID, Long>()
+    private val finishTriggerCd = ConcurrentHashMap<UUID, Long>()
     private val slimeBounceCd = ConcurrentHashMap<UUID, Long>()
     private val slimePads = ConcurrentHashMap.newKeySet<String>()
     private val megaSlimePads = ConcurrentHashMap.newKeySet<String>()
@@ -683,8 +684,11 @@ class SkyParkourManager(
                     continue
                 }
 
-                // 1. Auto-start trigger on Tower 1 or Tower 2
-                if (run == null && ((!inStrat && by >= baseY + 1 && ((kotlin.math.abs(bx) <= 2 && bz in 6..10 && by <= baseY + 3) || (by >= baseY + 2 && (bx * bx + bz * bz) >= 64))) || (inStrat && by >= STRAT_START_Y + 1))) {
+                // 1. Auto-start trigger: ONLY on Tower 1 start/climb OR Tower 2 bottom landing pad (NEVER on Finish platform!)
+                if (run == null && (
+                    (!inStrat && by >= baseY + 1 && ((kotlin.math.abs(bx) <= 2 && bz in 6..10 && by <= baseY + 3) || (by >= baseY + 2 && (bx * bx + bz * bz) >= 64)))
+                    || (inStrat && by in (STRAT_START_Y + 1)..(STRAT_START_Y + 6))
+                )) {
                     run = RunState(now, if (inStrat) 10 else 0, if (inStrat) 2 else 1, if (inStrat) stratStartLocation else startLocation)
                     activeRuns[p.uniqueId] = run
                     if (!p.isOp) {
@@ -767,17 +771,19 @@ class SkyParkourManager(
                 }
 
                 // 5. Grand Finish at Top of Stratosphere Tower 2 (680m!)
-                if (inStrat && (run.checkpoint >= 11 || p.isOp)
+                val finCd = finishTriggerCd[p.uniqueId] ?: 0L
+                if (inStrat && run.checkpoint >= 15 && now >= finCd
                     && kotlin.math.abs(bx - finish.x) <= 4
                     && kotlin.math.abs(bz - finish.z) <= 4
                     && kotlin.math.abs(by - (finish.y + 1)) <= 2
                 ) {
                     activeRuns.remove(p.uniqueId)
-                    val elapsed = now - run.startedAt
+                    finishTriggerCd[p.uniqueId] = now + 20_000L
+                    val elapsed = (now - run.startedAt).coerceAtLeast(1000L)
                     val timeStr = formatTime(elapsed)
 
                     val prev = records[p.uniqueId.toString()]
-                    val isNewRecord = prev == null || elapsed < prev.bestMs
+                    val isNewRecord = elapsed >= 10_000L && (prev == null || elapsed < prev.bestMs)
                     if (isNewRecord) {
                         records[p.uniqueId.toString()] = ParkourRecord(p.name, elapsed)
                         save()
