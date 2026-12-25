@@ -40,18 +40,14 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
             .createWorld()
             ?: error("Could not create SkyBlock world '$worldName'")
 
-        val netherName = config.getString("nether-world-name", "skyblock_nether") ?: "skyblock_nether"
-        val existingNether = Bukkit.getWorld(netherName)
-        if (existingNether != null && existingNether.getBlockAt(0, 127, 0).type == org.bukkit.Material.BEDROCK) {
-            logger.warning("Detected non-void '$netherName' (bedrock roof at Y=127) — safely evacuating & recreating as pure Void Nether!")
-            for (p in existingNether.players.toList()) {
+        val netherName = config.getString("nether-world-name", "skyblock_void_nether") ?: "skyblock_void_nether"
+        // Unload legacy non-void skyblock_nether if it was created earlier
+        Bukkit.getWorld("skyblock_nether")?.let { old ->
+            for (p in old.players.toList()) {
                 p.fallDistance = 0f
                 p.teleport(world.spawnLocation)
             }
-            val folder = existingNether.worldFolder
-            if (Bukkit.unloadWorld(existingNether, false)) {
-                folder.deleteRecursively()
-            }
+            Bukkit.unloadWorld(old, false)
         }
         val netherWorld = Bukkit.getWorld(netherName) ?: WorldCreator(netherName)
             .environment(World.Environment.NETHER)
