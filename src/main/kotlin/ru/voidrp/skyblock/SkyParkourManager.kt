@@ -42,7 +42,7 @@ data class ParkourStep(
     val z: Int,
     val mat: Material,
     val zoneName: String,
-    val checkpointIndex: Int = 0, // 0=normal, 1..4=checkpoint, 5=finish
+    val checkpointIndex: Int = 0, // 0=normal, 1..10=checkpoint, 11=finish
 )
 
 data class ParkourRecord(
@@ -51,10 +51,9 @@ data class ParkourRecord(
 )
 
 /**
- * Giant 60-jump SkyBlock Spawn Mega-Parkour across 5 themed sky zones
- * (Emerald Forest -> Ice Peak -> Flame Bastion -> Crystal Aether -> Throne of Gods)
- * with 4 checkpoints, automatic fall-rescue to last checkpoint, speedrun timer, top-5 leaderboard,
- * and big rewards (+25,000 coins + Diamond Block + Ancient Debris).
+ * Colossal 210-jump SkyBlock Spawn Mega-Parkour reaching the sky ceiling (Y=101 -> Y=310)
+ * across 7 themed sky biomes with 10 golden checkpoints, auto fall-rescue to last checkpoint or /spawn,
+ * speedrun timer, top-5 leaderboard, and grand prize (+100,000 coins + 2 Diamond Blocks + 2 Ancient Debris + Totem).
  */
 class SkyParkourManager(
     private val plugin: VoidRpSkyblockPlugin,
@@ -69,7 +68,7 @@ class SkyParkourManager(
 
     private data class RunState(
         val startedAt: Long,
-        var checkpoint: Int = 0, // 0=start, 1..4=checkpoints
+        var checkpoint: Int = 0, // 0=start, 1..10=checkpoints
         var lastCheckLoc: Location,
     )
 
@@ -86,7 +85,7 @@ class SkyParkourManager(
 
     fun isInParkourBounds(loc: Location): Boolean {
         if (loc.world?.uid != world.uid) return false
-        return kotlin.math.abs(loc.blockX) <= 72 && kotlin.math.abs(loc.blockZ) <= 72 && loc.blockY >= 95
+        return kotlin.math.abs(loc.blockX) <= 72 && kotlin.math.abs(loc.blockZ) <= 72
     }
 
     fun load() {
@@ -111,84 +110,95 @@ class SkyParkourManager(
 
     private fun generateCourse(baseY: Int): List<ParkourStep> {
         val list = mutableListOf<ParkourStep>()
-        // 200 ascending spiral jumps from Y=101 up to Y=300 (top of the sky!) across 10 themed zones
         var angle = Math.PI / 2.0
-        for (i in 1..200) {
-            // Smooth hourglass-to-spire radius: starts at 10, expands to 40 around Y=200, narrows gracefully to 18 at Y=300!
-            val t = i / 200.0
-            val r = 10.0 + 30.0 * sin(t * Math.PI) + 8.0 * t
-            val dTheta = 3.10 / r
+        for (i in 1..210) {
+            val progress = i / 210.0
+            val r = 10.0 + 26.0 * sin(progress * Math.PI * 0.78)
+            val dTheta = 3.05 / r
             angle += dTheta
             val x = (cos(angle) * r).roundToInt()
             val z = (sin(angle) * r).roundToInt()
             val y = baseY + i
 
             val (zoneName, mat) = when {
-                i <= 20 -> "🌿 Изумрудный Лес" to when (i % 4) {
-                    0 -> Material.EMERALD_BLOCK; 1 -> Material.MOSS_BLOCK; 2 -> Material.OAK_PLANKS; else -> Material.LIME_CONCRETE
-                }
-                i <= 40 -> "🌊 Коралловый Риф" to when (i % 4) {
-                    0 -> Material.SEA_LANTERN; 1 -> Material.PRISMARINE_BRICKS; 2 -> Material.CYAN_CONCRETE; else -> Material.LAPIS_BLOCK
+                i <= 30 -> "🌿 Изумрудный Лес" to when (i % 4) {
+                    0 -> Material.EMERALD_BLOCK
+                    1 -> Material.MOSS_BLOCK
+                    2 -> Material.OAK_PLANKS
+                    else -> Material.LIME_CONCRETE
                 }
                 i <= 60 -> "❄ Ледяной Пик" to when (i % 4) {
-                    0 -> Material.SEA_LANTERN; 1 -> Material.PACKED_ICE; 2 -> Material.SNOW_BLOCK; else -> Material.LIGHT_BLUE_CONCRETE
+                    0 -> Material.SEA_LANTERN
+                    1 -> Material.PACKED_ICE
+                    2 -> Material.SNOW_BLOCK
+                    else -> Material.LIGHT_BLUE_CONCRETE
                 }
-                i <= 80 -> "🏜 Золотая Пустыня" to when (i % 4) {
-                    0 -> Material.GOLD_BLOCK; 1 -> Material.CUT_SANDSTONE; 2 -> Material.YELLOW_CONCRETE; else -> Material.RAW_GOLD_BLOCK
+                i <= 90 -> "🔥 Бастион Пламени" to when (i % 4) {
+                    0 -> Material.SHROOMLIGHT
+                    1 -> Material.GILDED_BLACKSTONE
+                    2 -> Material.NETHER_BRICKS
+                    else -> Material.ORANGE_CONCRETE
                 }
-                i <= 100 -> "🔥 Бастион Пламени" to when (i % 4) {
-                    0 -> Material.SHROOMLIGHT; 1 -> Material.GILDED_BLACKSTONE; 2 -> Material.NETHER_BRICKS; else -> Material.ORANGE_CONCRETE
+                i <= 120 -> "🌊 Храм Атлантиды" to when (i % 4) {
+                    0 -> Material.SEA_LANTERN
+                    1 -> Material.PRISMARINE_BRICKS
+                    2 -> Material.DARK_PRISMARINE
+                    else -> Material.CYAN_CONCRETE
                 }
-                i <= 120 -> "🔮 Хрустальный Эфир" to when (i % 4) {
-                    0 -> Material.AMETHYST_BLOCK; 1 -> Material.PURPUR_BLOCK; 2 -> Material.END_STONE_BRICKS; else -> Material.MAGENTA_CONCRETE
+                i <= 150 -> "🔮 Хрустальный Эфир" to when (i % 4) {
+                    0 -> Material.AMETHYST_BLOCK
+                    1 -> Material.PURPUR_BLOCK
+                    2 -> Material.END_STONE_BRICKS
+                    else -> Material.MAGENTA_CONCRETE
                 }
-                i <= 140 -> "👁 Глубинный Скалк" to when (i % 4) {
-                    0 -> Material.SCULK_CATALYST; 1 -> Material.DEEPSLATE_TILES; 2 -> Material.CYAN_CONCRETE; else -> Material.SCULK
+                i <= 180 -> "👁 Город Скалка" to when (i % 4) {
+                    0 -> Material.SCULK_CATALYST
+                    1 -> Material.DEEPSLATE_TILES
+                    2 -> Material.SCULK
+                    else -> Material.BLUE_CONCRETE
                 }
-                i <= 160 -> "🌸 Вишнёвые Облака" to when (i % 4) {
-                    0 -> Material.PINK_CONCRETE; 1 -> Material.CHERRY_PLANKS; 2 -> Material.QUARTZ_BLOCK; else -> Material.PEARLESCENT_FROGLIGHT
-                }
-                i <= 180 -> "🌌 Космическая Бездна" to when (i % 4) {
-                    0 -> Material.CRYING_OBSIDIAN; 1 -> Material.OBSIDIAN; 2 -> Material.PURPLE_CONCRETE; else -> Material.AMETHYST_BLOCK
-                }
-                else -> "⚡ Трон Богов (Y=300)" to when (i % 4) {
-                    0 -> Material.DIAMOND_BLOCK; 1 -> Material.EMERALD_BLOCK; 2 -> Material.GOLD_BLOCK; else -> Material.NETHERITE_BLOCK
+                else -> "⚡ Небесный Трон Богов" to when (i % 4) {
+                    0 -> Material.DIAMOND_BLOCK
+                    1 -> Material.CRYING_OBSIDIAN
+                    2 -> Material.GOLD_BLOCK
+                    else -> Material.NETHERITE_BLOCK
                 }
             }
 
             val cp = when {
-                i == 200 -> 10
-                i % 20 == 0 -> i / 20 // 1..9
+                i == 210 -> 11
+                i % 20 == 0 -> i / 20
                 else -> 0
             }
-            list.add(ParkourStep(x, y, z, if (cp in 1..9) Material.GOLD_BLOCK else mat, zoneName, cp))
+            list.add(ParkourStep(x, y, z, if (cp in 1..10) Material.GOLD_BLOCK else mat, zoneName, cp))
         }
         return list
     }
 
-    /** Builds the entire 200-jump sky spire parkour (Y=101..300) + 9 checkpoints + Grand Finish Crown + holograms. */
-    fun buildCourse() {
-        val baseY = plugin.config.getInt("island-y", 100)
-
-        // Clean any old lower parkour blocks above spawn (Y=101..175, outside central spawn utilities)
+    private fun clearPreviousCourse(baseY: Int) {
         for (x in -55..55) {
             for (z in -55..55) {
-                if (kotlin.math.abs(x) <= 5 && kotlin.math.abs(z) <= 5) continue
-                for (y in (baseY + 1)..(baseY + 75)) {
+                val isSpawnCore = kotlin.math.abs(x) <= 5 && kotlin.math.abs(z) <= 5
+                val minY = if (isSpawnCore) baseY + 4 else baseY + 1
+                for (y in minY..318) {
                     val b = world.getBlockAt(x, y, z)
                     if (!b.type.isAir) b.setType(Material.AIR, false)
                 }
             }
         }
+    }
 
-        // Remove old parkour holograms cleanly
+    fun buildCourse() {
+        val baseY = plugin.config.getInt("island-y", 100)
+        clearPreviousCourse(baseY)
+
         for (ent in world.entities) {
             if (ent is TextDisplay && ent.scoreboardTags.contains(HOLO_TAG)) {
                 ent.remove()
             }
         }
 
-        // 1. Start Bridge from Spawn Hub (0, baseY, 5) -> Start Pad (0, baseY, 7..9)
+        // 1. Start Bridge & Arch
         for (z in 5..9) {
             for (x in -1..1) {
                 val m = if (x == 0 && z == 7) Material.EMERALD_BLOCK else Material.POLISHED_DEEPSLATE
@@ -196,7 +206,6 @@ class SkyParkourManager(
             }
         }
         world.getBlockAt(0, baseY + 1, 7).type = Material.HEAVY_WEIGHTED_PRESSURE_PLATE
-        // Decorative Start Arch
         for (y in (baseY + 1)..(baseY + 4)) {
             world.getBlockAt(-2, y, 7).type = Material.POLISHED_BLACKSTONE_BRICKS
             world.getBlockAt(2, y, 7).type = Material.POLISHED_BLACKSTONE_BRICKS
@@ -206,22 +215,21 @@ class SkyParkourManager(
         }
         spawnHolo(
             Location(world, 0.5, baseY + 3.2, 7.5),
-            Component.text("🏃 ГИГАНТСКИЙ МЕГА-ПАРКУР (200 ПРЫЖКОВ • Y=300!)\n", NamedTextColor.GREEN, TextDecoration.BOLD)
-                .append(Component.text("10 небесных зон • 9 чекпоинтов • автовозврат при падении\n", NamedTextColor.GRAY))
+            Component.text("🏃 ГИГАНТСКИЙ МЕГА-ПАРКУР (210 ПРЫЖКОВ ДО НЕБА!) 🏃\n", NamedTextColor.GREEN, TextDecoration.BOLD)
+                .append(Component.text("7 небесных зон (Y=101 → 310) • 10 чекпоинтов • автовозврат\n", NamedTextColor.GRAY))
                 .append(Component.text("Приз на вершине: ", NamedTextColor.YELLOW))
-                .append(Component.text("+100,000 ⛃ + 2 Алм. блока + 4 Обломка + Незерит!\n", NamedTextColor.GOLD, TextDecoration.BOLD))
+                .append(Component.text("+100,000 ⛃ + 2 Алм. блока + 2 Обломка + Тотем!\n", NamedTextColor.GOLD, TextDecoration.BOLD))
                 .append(Component.text("Команды: /parkour · /parkour cp · /parkour top", NamedTextColor.AQUA)),
         )
 
-        // 2. Build all 200 jumps + 9 checkpoints + Grand Finish Crown at Y=300
+        // 2. Build all 210 jumps + 10 checkpoints + Grand Sky Crown Finish at Y=310
         for ((idx, step) in steps.withIndex()) {
             val sx = step.x
             val sy = step.y
             val sz = step.z
 
             when (step.checkpointIndex) {
-                in 1..9 -> {
-                    // 3x3 Golden Checkpoint Pad + corner lanterns + golden pressure plate + hologram
+                in 1..10 -> {
                     for (dx in -1..1) {
                         for (dz in -1..1) {
                             val m = if (dx == 0 && dz == 0) Material.EMERALD_BLOCK else Material.GOLD_BLOCK
@@ -233,21 +241,20 @@ class SkyParkourManager(
                     world.getBlockAt(sx, sy + 1, sz).type = Material.LIGHT_WEIGHTED_PRESSURE_PLATE
                     spawnHolo(
                         Location(world, sx + 0.5, sy + 2.8, sz + 0.5),
-                        Component.text("★ ЧЕКПОИНТ ${step.checkpointIndex}/9 (Y=$sy) ★\n", NamedTextColor.GOLD, TextDecoration.BOLD)
-                            .append(Component.text("Следующая зона: ", NamedTextColor.GRAY))
-                            .append(Component.text(steps.getOrNull(idx + 1)?.zoneName ?: "", NamedTextColor.AQUA)),
+                        Component.text("★ ЧЕКПОИНТ ${step.checkpointIndex}/10 ★ (Y=$sy)\n", NamedTextColor.GOLD, TextDecoration.BOLD)
+                            .append(Component.text("Зона: ", NamedTextColor.GRAY))
+                            .append(Component.text(steps.getOrNull(idx + 1)?.zoneName ?: step.zoneName, NamedTextColor.AQUA)),
                     )
                 }
-                10 -> {
-                    // Grand 7x7 Finish Crown Platform at Y=300 + Diamond Beacon + 4 Golden Pillars!
-                    for (dx in -3..3) {
-                        for (dz in -3..3) {
+                11 -> {
+                    for (dx in -4..4) {
+                        for (dz in -4..4) {
                             val d2 = dx * dx + dz * dz
-                            if (d2 > 13) continue
+                            if (d2 > 20) continue
                             val m = when {
                                 dx == 0 && dz == 0 -> Material.BEACON
                                 kotlin.math.abs(dx) <= 1 && kotlin.math.abs(dz) <= 1 -> Material.DIAMOND_BLOCK
-                                d2 >= 10 -> Material.OBSIDIAN
+                                d2 >= 15 -> Material.OBSIDIAN
                                 else -> Material.GOLD_BLOCK
                             }
                             world.getBlockAt(sx + dx, sy, sz + dz).type = m
@@ -256,19 +263,19 @@ class SkyParkourManager(
                             }
                         }
                     }
-                    for (px in listOf(-2, 2)) {
-                        for (pz in listOf(-2, 2)) {
-                            for (py in 1..4) {
+                    for (px in listOf(-3, 3)) {
+                        for (pz in listOf(-3, 3)) {
+                            for (py in 1..5) {
                                 world.getBlockAt(sx + px, sy + py, sz + pz).type = Material.QUARTZ_PILLAR
                             }
-                            world.getBlockAt(sx + px, sy + 5, sz + pz).type = Material.SEA_LANTERN
+                            world.getBlockAt(sx + px, sy + 6, sz + pz).type = Material.SEA_LANTERN
                         }
                     }
                     spawnHolo(
-                        Location(world, sx + 0.5, sy + 3.4, sz + 0.5),
-                        Component.text("🏆 ВЕРШИНА НЕБА • ФИНИШ (Y=300)! 🏆\n", NamedTextColor.GOLD, TextDecoration.BOLD)
-                            .append(Component.text("Наступи на алмазный маяк, чтобы забрать мега-приз:\n", NamedTextColor.WHITE))
-                            .append(Component.text("+100,000 ⛃ • 2 Алм. блока • 4 Обломка • Незерит!", NamedTextColor.GREEN, TextDecoration.BOLD)),
+                        Location(world, sx + 0.5, sy + 3.6, sz + 0.5),
+                        Component.text("🏆 ВЕРШИНА МИРА: ФИНИШ МЕГА-ПАРКУРА (Y=$sy)! 🏆\n", NamedTextColor.GOLD, TextDecoration.BOLD)
+                            .append(Component.text("Наступи на алмазный маяк и забери главный приз:\n", NamedTextColor.WHITE))
+                            .append(Component.text("+100,000 ⛃ • 2 Алм. блока • 2 Древних обломка • Тотем!", NamedTextColor.GREEN, TextDecoration.BOLD)),
                     )
                 }
                 else -> {
@@ -297,7 +304,7 @@ class SkyParkourManager(
 
     fun startLoop() {
         val baseY = plugin.config.getInt("island-y", 100)
-        val checkpoints = steps.filter { it.checkpointIndex in 1..9 }
+        val checkpoints = steps.filter { it.checkpointIndex in 1..10 }
         val finish = steps.last()
 
         Bukkit.getScheduler().runTaskTimer(plugin, Runnable {
@@ -314,7 +321,7 @@ class SkyParkourManager(
 
                 val run = activeRuns[p.uniqueId]
 
-                // 1. Auto-start trigger on start bridge (z=6..10) or near first steps (dist from spawn 6..18, y>=baseY+1)
+                // 1. Auto-start trigger on start bridge or when climbing course
                 if (run == null && by >= baseY + 1 && ((kotlin.math.abs(bx) <= 2 && bz in 6..10 && by <= baseY + 3) || (by >= baseY + 2 && (bx * bx + bz * bz) >= 64))) {
                     activeRuns[p.uniqueId] = RunState(now, 0, startLocation)
                     if (!p.isOp) {
@@ -322,11 +329,11 @@ class SkyParkourManager(
                         p.allowFlight = false
                     }
                     p.playSound(l, Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.4f)
-                    p.sendActionBar(Component.text("🏃 СТАРТ ГИГАНТСКОГО МЕГА-ПАРКУРА! 200 прыжков до Y=300 • 9 чекпоинтов!", NamedTextColor.GREEN, TextDecoration.BOLD))
+                    p.sendActionBar(Component.text("🏃 СТАРТ МЕГА-ПАРКУРА! 210 прыжков до неба • 10 чекпоинтов!", NamedTextColor.GREEN, TextDecoration.BOLD))
                     continue
                 }
 
-                // If player falls off spawn/parkour without active run -> rescue to /spawn (NOT island!)
+                // Fall off spawn/parkour without active run -> rescue to /spawn (NOT island!)
                 if (run == null) {
                     if (l.y < baseY - 12.0) {
                         p.fallDistance = 0f
@@ -346,13 +353,13 @@ class SkyParkourManager(
                     continue
                 }
 
-                // 3. Auto fall-rescue: if reached checkpoint 1..4 -> back to checkpoint; if checkpoint 0 -> back to /spawn (parkour start)!
+                // 3. Auto fall-rescue: checkpoint 1..10 -> back to checkpoint; checkpoint 0 -> back to /spawn!
                 if (l.y < run.lastCheckLoc.y - 7.5 || l.y < baseY - 8.0) {
                     p.fallDistance = 0f
                     if (run.checkpoint >= 1) {
                         p.teleport(run.lastCheckLoc)
                         p.playSound(run.lastCheckLoc, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.3f)
-                        p.sendActionBar(Component.text("↺ Возврат на чекпоинт ${run.checkpoint}/9 · Выйти: /parkour leave", NamedTextColor.YELLOW))
+                        p.sendActionBar(Component.text("↺ Возврат на чекпоинт ${run.checkpoint}/10 · Выйти: /parkour leave", NamedTextColor.YELLOW))
                     } else {
                         activeRuns.remove(p.uniqueId)
                         p.teleport(world.spawnLocation)
@@ -362,7 +369,7 @@ class SkyParkourManager(
                     continue
                 }
 
-                // 4. Checkpoint checks (1..9) — generous 3-block radius
+                // 4. Checkpoint checks (1..10)
                 for (cp in checkpoints) {
                     if (run.checkpoint < cp.checkpointIndex
                         && kotlin.math.abs(bx - cp.x) <= 3
@@ -371,28 +378,26 @@ class SkyParkourManager(
                     ) {
                         run.checkpoint = cp.checkpointIndex
                         run.lastCheckLoc = Location(world, cp.x + 0.5, cp.y + 1.1, cp.z + 0.5, l.yaw, 0f)
-                        economy.deposit(p.uniqueId, 500L)
                         p.playSound(l, Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.35f)
                         world.spawnParticle(Particle.TOTEM_OF_UNDYING, l.clone().add(0.0, 1.0, 0.0), 18, 0.5, 0.5, 0.5, 0.06)
                         p.sendMessage(
                             Component.text("★ [Мега-Паркур] ", NamedTextColor.GOLD, TextDecoration.BOLD)
-                                .append(Component.text("Чекпоинт ${cp.checkpointIndex}/9 (Y=${cp.y}) сохранён! +500 ⛃ ", NamedTextColor.GREEN))
-                                .append(Component.text("Время: ${formatTime(now - run.startedAt)}", NamedTextColor.AQUA)),
+                                .append(Component.text("Чекпоинт ${cp.checkpointIndex}/10 сохранён! ", NamedTextColor.GREEN))
+                                .append(Component.text("Высота Y=${cp.y} • Время: ${formatTime(now - run.startedAt)}", NamedTextColor.AQUA)),
                         )
                     }
                 }
 
-                // 5. Finish check at Y=300!
-                if (run.checkpoint >= 9
-                    && kotlin.math.abs(bx - finish.x) <= 3
-                    && kotlin.math.abs(bz - finish.z) <= 3
+                // 5. Finish check at Y=310!
+                if (run.checkpoint >= 10
+                    && kotlin.math.abs(bx - finish.x) <= 4
+                    && kotlin.math.abs(bz - finish.z) <= 4
                     && kotlin.math.abs(by - (finish.y + 1)) <= 2
                 ) {
                     activeRuns.remove(p.uniqueId)
                     val elapsed = now - run.startedAt
                     val timeStr = formatTime(elapsed)
 
-                    // Update best speedrun record
                     val prev = records[p.uniqueId.toString()]
                     val isNewRecord = prev == null || elapsed < prev.bestMs
                     if (isNewRecord) {
@@ -406,22 +411,22 @@ class SkyParkourManager(
                         economy.deposit(p.uniqueId, 100_000L)
                         p.inventory.addItem(
                             ItemStack(Material.DIAMOND_BLOCK, 2),
-                            ItemStack(Material.ANCIENT_DEBRIS, 4),
-                            ItemStack(Material.NETHERITE_INGOT, 1),
+                            ItemStack(Material.ANCIENT_DEBRIS, 2),
+                            ItemStack(Material.TOTEM_OF_UNDYING, 1),
                         )
                         Bukkit.broadcast(
-                            Component.text("🏆 [МЕГА-ПАРКУР Y=300] ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                            Component.text("🏆 [МЕГА-ПАРКУР] ", NamedTextColor.GOLD, TextDecoration.BOLD)
                                 .append(Component.text(p.name, NamedTextColor.YELLOW, TextDecoration.BOLD))
-                                .append(Component.text(" покорил ВСЕ 200 ПРЫЖКОВ ДО ВЕРШИНЫ НЕБА за ", NamedTextColor.WHITE))
+                                .append(Component.text(" покорил ВЕРШИНУ МИРА (210 прыжков, Y=310) за ", NamedTextColor.WHITE))
                                 .append(Component.text(timeStr, NamedTextColor.AQUA, TextDecoration.BOLD))
                                 .append(Component.text(" и получил ", NamedTextColor.WHITE))
-                                .append(Component.text("+100,000 ⛃ + 2 Алм. блока + 4 Обломка + Незерит!", NamedTextColor.GREEN, TextDecoration.BOLD)),
+                                .append(Component.text("+100,000 ⛃ + 2 Алм. блока + 2 Обломка + Тотем!", NamedTextColor.GREEN, TextDecoration.BOLD)),
                         )
                     } else {
-                        economy.deposit(p.uniqueId, 10_000L)
+                        economy.deposit(p.uniqueId, 5_000L)
                         p.sendMessage(
-                            Component.text("🏆 Вы снова покорили вершину Y=300 за $timeStr! ", NamedTextColor.GOLD)
-                                .append(Component.text("+10,000 ⛃", NamedTextColor.GREEN))
+                            Component.text("🏆 Вы снова покорили Вершину Мира за $timeStr! ", NamedTextColor.GOLD)
+                                .append(Component.text("+5,000 ⛃", NamedTextColor.GREEN))
                                 .append(if (isNewRecord) Component.text(" (НОВЫЙ РЕКОРД!)", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD) else Component.empty()),
                         )
                     }
@@ -448,9 +453,9 @@ class SkyParkourManager(
         val sub = args.getOrNull(0)?.lowercase() ?: "start"
         if (sub == "top") {
             val top = records.values.sortedBy { it.bestMs }.take(5)
-            sender.sendMessage(Component.text("🏆 Топ-5 спидраннеров Мега-Паркура:", NamedTextColor.GOLD, TextDecoration.BOLD))
+            sender.sendMessage(Component.text("🏆 Топ-5 покорителей Вершины Мира (210 прыжков):", NamedTextColor.GOLD, TextDecoration.BOLD))
             if (top.isEmpty()) {
-                sender.sendMessage(Component.text("  Пока никто не прошёл 60 прыжков — стань первым! (/parkour)", NamedTextColor.GRAY))
+                sender.sendMessage(Component.text("  Пока никто не дошёл до Y=310 — стань первым! (/parkour)", NamedTextColor.GRAY))
             } else {
                 top.forEachIndexed { i, rec ->
                     sender.sendMessage(
@@ -474,7 +479,7 @@ class SkyParkourManager(
                 if (run != null) {
                     player.fallDistance = 0f
                     player.teleport(run.lastCheckLoc)
-                    player.sendMessage(Component.text("↺ Телепортация на чекпоинт ${run.checkpoint}/4.", NamedTextColor.AQUA))
+                    player.sendMessage(Component.text("↺ Телепортация на чекпоинт ${run.checkpoint}/10.", NamedTextColor.AQUA))
                 } else {
                     player.fallDistance = 0f
                     player.teleport(startLocation)
@@ -483,7 +488,7 @@ class SkyParkourManager(
             else -> {
                 player.fallDistance = 0f
                 player.teleport(startLocation)
-                player.sendMessage(Component.text("🏃 Телепортация на старт Мега-Паркура (60 прыжков)!", NamedTextColor.GREEN))
+                player.sendMessage(Component.text("🏃 Телепортация на старт Гигантского Мега-Паркура (210 прыжков до Y=310)!", NamedTextColor.GREEN))
             }
         }
         return true
