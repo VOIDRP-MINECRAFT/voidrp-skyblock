@@ -186,6 +186,7 @@ class SkyParkourManager(
                 world.getBlockAt(x, baseY, z).type = m
             }
         }
+        world.getBlockAt(0, baseY + 1, 7).type = Material.HEAVY_WEIGHTED_PRESSURE_PLATE
         // Decorative Start Arch
         for (y in (baseY + 1)..(baseY + 4)) {
             world.getBlockAt(-2, y, 7).type = Material.POLISHED_BLACKSTONE_BRICKS
@@ -220,6 +221,7 @@ class SkyParkourManager(
                     }
                     world.getBlockAt(sx - 1, sy + 1, sz - 1).type = Material.SOUL_LANTERN
                     world.getBlockAt(sx + 1, sy + 1, sz + 1).type = Material.SOUL_LANTERN
+                    world.getBlockAt(sx, sy + 1, sz).type = Material.LIGHT_WEIGHTED_PRESSURE_PLATE
                     spawnHolo(
                         Location(world, sx + 0.5, sy + 2.8, sz + 0.5),
                         Component.text("★ ЧЕКПОИНТ ${step.checkpointIndex}/4 ★\n", NamedTextColor.GOLD, TextDecoration.BOLD)
@@ -304,8 +306,8 @@ class SkyParkourManager(
 
                 val run = activeRuns[p.uniqueId]
 
-                // 1. Start trigger at (0, baseY+1, 7)
-                if (run == null && kotlin.math.abs(bx) <= 1 && kotlin.math.abs(bz - 7) <= 1 && kotlin.math.abs(by - (baseY + 1)) <= 1) {
+                // 1. Auto-start trigger on start bridge (z=6..10) or near first steps (dist from spawn 6..18, y>=baseY+1)
+                if (run == null && by >= baseY + 1 && ((kotlin.math.abs(bx) <= 2 && bz in 6..10 && by <= baseY + 3) || (by >= baseY + 2 && (bx * bx + bz * bz) >= 64))) {
                     activeRuns[p.uniqueId] = RunState(now, 0, startLocation)
                     if (!p.isOp) {
                         p.isFlying = false
@@ -316,7 +318,16 @@ class SkyParkourManager(
                     continue
                 }
 
-                if (run == null) continue
+                // If player falls off spawn/parkour without active run -> rescue to /spawn (NOT island!)
+                if (run == null) {
+                    if (l.y < baseY - 12.0) {
+                        p.fallDistance = 0f
+                        p.teleport(world.spawnLocation)
+                        p.playSound(world.spawnLocation, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.2f)
+                        p.sendActionBar(Component.text("✦ Вы упали на спавне — возврат на /spawn", NamedTextColor.AQUA))
+                    }
+                    continue
+                }
 
                 // 2. Anti-fly during parkour run
                 if (!p.isOp && p.isFlying) {
@@ -327,20 +338,27 @@ class SkyParkourManager(
                     continue
                 }
 
-                // 3. Auto fall-rescue back to last checkpoint!
-                if (l.y < run.lastCheckLoc.y - 7.5) {
+                // 3. Auto fall-rescue: if reached checkpoint 1..4 -> back to checkpoint; if checkpoint 0 -> back to /spawn (parkour start)!
+                if (l.y < run.lastCheckLoc.y - 7.5 || l.y < baseY - 8.0) {
                     p.fallDistance = 0f
-                    p.teleport(run.lastCheckLoc)
-                    p.playSound(run.lastCheckLoc, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.3f)
-                    p.sendActionBar(Component.text("↺ Возврат на чекпоинт ${run.checkpoint}/4 · Выйти: /parkour leave", NamedTextColor.YELLOW))
+                    if (run.checkpoint >= 1) {
+                        p.teleport(run.lastCheckLoc)
+                        p.playSound(run.lastCheckLoc, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.3f)
+                        p.sendActionBar(Component.text("↺ Возврат на чекпоинт ${run.checkpoint}/4 · Выйти: /parkour leave", NamedTextColor.YELLOW))
+                    } else {
+                        activeRuns.remove(p.uniqueId)
+                        p.teleport(world.spawnLocation)
+                        p.playSound(world.spawnLocation, Sound.ENTITY_ENDERMAN_TELEPORT, 0.7f, 1.2f)
+                        p.sendActionBar(Component.text("↺ Вы упали с паркура — возврат на /spawn!", NamedTextColor.YELLOW))
+                    }
                     continue
                 }
 
-                // 4. Checkpoint checks (1..4)
+                // 4. Checkpoint checks (1..4) — generous 3-block radius
                 for (cp in checkpoints) {
                     if (run.checkpoint < cp.checkpointIndex
-                        && kotlin.math.abs(bx - cp.x) <= 2
-                        && kotlin.math.abs(bz - cp.z) <= 2
+                        && kotlin.math.abs(bx - cp.x) <= 3
+                        && kotlin.math.abs(bz - cp.z) <= 3
                         && kotlin.math.abs(by - (cp.y + 1)) <= 2
                     ) {
                         run.checkpoint = cp.checkpointIndex

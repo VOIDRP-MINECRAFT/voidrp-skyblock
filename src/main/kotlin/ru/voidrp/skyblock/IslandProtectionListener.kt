@@ -564,6 +564,15 @@ class IslandProtectionListener(
         if (!plugin.config.getBoolean("void-rescue", true)) return
         if (to.y >= 10.0) return
 
+        // If player fell inside the Spawn / Mega-Parkour zone, always rescue to /spawn instead of their island!
+        if (isSpawnHub(to)) {
+            player.fallDistance = 0f
+            player.teleport(manager.world.spawnLocation)
+            player.playSound(player.location, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f)
+            player.sendActionBar(Component.text("✦ Возврат на /spawn", NamedTextColor.AQUA))
+            return
+        }
+
         val island = manager.getIsland(player.uniqueId)
         if (island != null) {
             manager.teleportHome(player, island)
