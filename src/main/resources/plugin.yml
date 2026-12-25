@@ -49,6 +49,18 @@ commands:
     description: Статус и управление Счастливым часом
     usage: /event [start <sell|ore>|stop]
     aliases: [happyhour, hh]
+  sethome:
+    description: Поставить личную точку дома внутри своего острова
+    usage: /sethome [название]
+  home:
+    description: Телепортироваться на свою точку дома
+    usage: /home [название]
+  delhome:
+    description: Удалить точку дома
+    usage: /delhome <название>
+  homes:
+    description: Список ваших точек дома на острове
+    usage: /homes
 permissions:
   voidrp.skyblock.admin:
     description: Админ-команды VoidRpSkyblock

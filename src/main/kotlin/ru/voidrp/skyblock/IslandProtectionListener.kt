@@ -212,6 +212,14 @@ class IslandProtectionListener(
         }
     }
 
+    /** Guarantee every newly loaded chunk in skyblock_nether is 100% pure void (clears Paper 26.4 vanilla Nether roof/terrain). */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onNetherChunkLoad(e: org.bukkit.event.world.ChunkLoadEvent) {
+        if (e.world.uid == manager.netherWorld.uid) {
+            manager.clearNetherChunkIfVanilla(e.chunk)
+        }
+    }
+
     /** Safety net: never allow non-admin players to stay in vanilla overworld / world_nether / world_the_end. */
     @EventHandler
     fun onWorldChange(e: PlayerChangedWorldEvent) {

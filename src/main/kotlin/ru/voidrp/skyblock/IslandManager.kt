@@ -198,11 +198,34 @@ class IslandManager(
         return Location(netherWorld, island.centerX + 0.5, (island.centerY + 1).toDouble(), island.centerZ + 0.5, 90f, 0f)
     }
 
+    /** Clears a newly generated vanilla Nether chunk to pure void AIR (workaround for Paper 26.4 NoiseBasedChunkGenerator delegate). */
+    fun clearNetherChunkIfVanilla(chunk: org.bukkit.Chunk) {
+        if (chunk.world.uid != netherWorld.uid) return
+        if (chunk.getBlock(0, 127, 0).type != Material.BEDROCK && chunk.getBlock(0, 0, 0).type != Material.BEDROCK) return
+        for (x in 0..15) {
+            for (z in 0..15) {
+                for (y in 0..127) {
+                    val b = chunk.getBlock(x, y, z)
+                    if (!b.type.isAir) b.setType(Material.AIR, false)
+                }
+            }
+        }
+    }
+
     /** Generates a SkyBlock-style Nether island on first visit at (centerX, centerY, centerZ) in skyblock_nether. */
     fun ensureNetherIsland(island: Island): Boolean {
         val cx = island.centerX
         val cy = island.centerY
         val cz = island.centerZ
+
+        // Ensure surrounding 3x3 chunks are pure void before checking/building
+        val chX = cx shr 4
+        val chZ = cz shr 4
+        for (dx in -2..2) {
+            for (dz in -2..2) {
+                clearNetherChunkIfVanilla(netherWorld.getChunkAt(chX + dx, chZ + dz))
+            }
+        }
 
         if (netherWorld.getBlockAt(cx, cy - 3, cz).type == Material.BEDROCK) {
             // Ensure standing blocks are safe even if players broke them

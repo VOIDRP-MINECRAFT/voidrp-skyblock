@@ -58,6 +58,15 @@ data class PvpZone(
     }
 }
 
+data class SavedHome(
+    val worldName: String,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val yaw: Float = 0f,
+    val pitch: Float = 0f,
+)
+
 data class GuestPerms(
     var useDoorsButtons: Boolean = true,
     var openContainers: Boolean = false,
@@ -88,6 +97,9 @@ data class IslandUpgrades(
         val lvl = coopLevel.coerceIn(1, 10)
         return 2 + (lvl - 1) * 2
     }
+
+    /** Personal /sethome slots per island member (scales with island border upgrade 1..10). */
+    fun maxHomes(): Int = borderLevel.coerceIn(1, 10)
 
     fun tradeMultiplier(): Double = 1.0 + safeTrade() * 0.03
     fun maxAuctionSlots(): Int = 5 + safeAuction()
@@ -125,8 +137,13 @@ data class Island(
     var customTime: Long? = null,
     var customWeather: String? = "",
     var flyEnabled: Boolean? = false,
+    var playerHomes: MutableMap<String, MutableMap<String, SavedHome>>? = mutableMapOf(),
     val createdAt: Long = System.currentTimeMillis(),
 ) {
+    fun homesFor(uuid: UUID): MutableMap<String, SavedHome> {
+        val map = playerHomes ?: mutableMapOf<String, MutableMap<String, SavedHome>>().also { playerHomes = it }
+        return map.getOrPut(uuid.toString()) { mutableMapOf() }
+    }
     fun safeBank(): Long = (bankBalance ?: 0L).coerceAtLeast(0L)
     fun safePrestige(): Int = (prestigeRank ?: 0).coerceIn(0, PrestigeRanks.ALL.lastIndex)
     fun safeFlyEnabled(): Boolean = flyEnabled == true

@@ -47,6 +47,15 @@ class IslandCommand(
             return true
         }
 
+        if (cmdName in setOf("sethome", "home", "delhome", "homes")) {
+            val player = sender as? Player ?: run {
+                sender.sendMessage(Component.text("Команда только для игроков.", NamedTextColor.RED))
+                return true
+            }
+            handlePersonalHomeCommand(player, cmdName, args)
+            return true
+        }
+
         // Admin /eco works from console too
         if (cmdName == "eco") {
             if (!sender.hasPermission("voidrp.skyblock.admin")) {
@@ -538,7 +547,11 @@ class IslandCommand(
 
     override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String> {
         val cmdName = command.name.lowercase()
-        if (cmdName in setOf("spawn", "shop", "sellall", "bal")) return emptyList()
+        if (cmdName in setOf("spawn", "shop", "sellall", "bal", "homes")) return emptyList()
+        if (cmdName in setOf("home", "delhome") && args.size == 1 && sender is Player) {
+            val isl = manager.getIsland(sender.uniqueId) ?: return emptyList()
+            return isl.homesFor(sender.uniqueId).keys.filter { it.startsWith(args[0].lowercase()) }
+        }
         if (cmdName == "pay" && args.size == 1) {
             return Bukkit.getOnlinePlayers().map { it.name }.filter { it.startsWith(args[0], true) }
         }
@@ -790,5 +803,92 @@ class IslandCommand(
         island.customBiome = arg
         manager.save()
         player.sendMessage(Component.text("✦ Биом острова изменён на $arg! Перезайдите в чанк для обновления цветов.", NamedTextColor.GREEN))
+    }
+
+    private fun handlePersonalHomeCommand(player: Player, cmdName: String, args: Array<out String>) {
+        val island = manager.getIsland(player.uniqueId)
+        if (island == null) {
+            player.sendMessage(Component.text("Сначала создайте или вступите на остров (/is)!", NamedTextColor.RED))
+            return
+        }
+        val homes = island.homesFor(player.uniqueId)
+        val maxHomes = island.upgrades.maxHomes()
+
+        when (cmdName) {
+            "homes" -> {
+                if (homes.isEmpty()) {
+                    player.sendMessage(
+                        Component.text("У вас пока нет точек дома (0/$maxHomes). ", NamedTextColor.GRAY)
+                            .append(Component.text("Поставить: /sethome [название]", NamedTextColor.AQUA)),
+                    )
+                } else {
+                    val list = homes.keys.sorted().joinToString(", ")
+                    player.sendMessage(
+                        Component.text("✦ Ваши точки дома (${homes.size}/$maxHomes): ", NamedTextColor.GOLD)
+                            .append(Component.text(list, NamedTextColor.WHITE))
+                            .append(Component.text(" · Увеличить лимит: /is upgrade", NamedTextColor.GRAY)),
+                    )
+                }
+            }
+            "sethome" -> {
+                val loc = player.location
+                val inManagedWorld = loc.world?.uid == manager.world.uid || loc.world?.uid == manager.netherWorld.uid
+                if (!inManagedWorld || !island.contains(loc.blockX, loc.blockZ)) {
+                    player.sendMessage(Component.text("Ставить /sethome можно только внутри границ своего острова (или своего Незер-острова)!", NamedTextColor.RED))
+                    return
+                }
+                val name = (args.getOrNull(0) ?: "home").lowercase().replace(Regex("[^a-zа-я0-9_-]"), "").take(16)
+                if (name.isEmpty()) {
+                    player.sendMessage(Component.text("Укажите корректное название точки дома.", NamedTextColor.RED))
+                    return
+                }
+                if (!homes.containsKey(name) && homes.size >= maxHomes) {
+                    player.sendMessage(
+                        Component.text("Достигнут лимит точек дома (${homes.size}/$maxHomes)! ", NamedTextColor.RED)
+                            .append(Component.text("Прокачайте «Границы острова» в /is upgrade, чтобы открыть до 10 хомов!", NamedTextColor.YELLOW)),
+                    )
+                    return
+                }
+                homes[name] = SavedHome(loc.world!!.name, loc.x, loc.y, loc.z, loc.yaw, loc.pitch)
+                manager.save()
+                val worldTag = if (loc.world?.uid == manager.netherWorld.uid) " (Ад)" else ""
+                player.sendMessage(
+                    Component.text("✦ Точка дома ", NamedTextColor.GREEN)
+                        .append(Component.text(name, NamedTextColor.AQUA, TextDecoration.BOLD))
+                        .append(Component.text("$worldTag сохранена (${homes.size}/$maxHomes)! Телепорт: /home $name", NamedTextColor.GREEN)),
+                )
+            }
+            "delhome" -> {
+                val name = (args.getOrNull(0) ?: "home").lowercase()
+                if (homes.remove(name) != null) {
+                    manager.save()
+                    player.sendMessage(Component.text("✦ Точка дома '$name' удалена.", NamedTextColor.YELLOW))
+                } else {
+                    player.sendMessage(Component.text("Точка дома '$name' не найдена. Список: /homes", NamedTextColor.RED))
+                }
+            }
+            "home" -> {
+                val req = args.getOrNull(0)?.lowercase()
+                val saved = when {
+                    req != null -> homes[req]
+                    homes.containsKey("home") -> homes["home"]
+                    homes.size == 1 -> homes.values.first()
+                    else -> null
+                }
+                if (saved == null) {
+                    if (req != null) {
+                        player.sendMessage(Component.text("Точка дома '$req' не найдена. Ваши хомы: /homes", NamedTextColor.RED))
+                    } else {
+                        manager.teleportHome(player, island)
+                        player.sendMessage(Component.text("✦ Телепортация на остров...", NamedTextColor.GREEN))
+                    }
+                    return
+                }
+                val targetWorld = Bukkit.getWorld(saved.worldName) ?: manager.world
+                player.fallDistance = 0f
+                player.teleport(Location(targetWorld, saved.x, saved.y, saved.z, saved.yaw, saved.pitch))
+                player.sendMessage(Component.text("✦ Телепортация на точку дома '${req ?: "home"}'...", NamedTextColor.GREEN))
+            }
+        }
     }
 }

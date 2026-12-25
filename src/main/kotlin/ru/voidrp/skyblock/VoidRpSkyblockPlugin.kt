@@ -104,7 +104,7 @@ class VoidRpSkyblockPlugin : JavaPlugin() {
         server.pluginManager.registerEvents(skyDropManager, this)
         server.pluginManager.registerEvents(happyHour, this)
 
-        for (cmdName in listOf("is", "spawn", "shop", "sellall", "bal", "pay", "eco", "quests", "ah", "skydrop")) {
+        for (cmdName in listOf("is", "spawn", "shop", "sellall", "bal", "pay", "eco", "quests", "ah", "skydrop", "sethome", "home", "delhome", "homes")) {
             getCommand(cmdName)?.apply {
                 setExecutor(cmd)
                 tabCompleter = cmd
